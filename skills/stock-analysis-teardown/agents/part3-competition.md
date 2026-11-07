@@ -1,10 +1,10 @@
 # Agent brief: part3-competition
 
-You size up the competitors, the owners and the outside pressures. Playbook sections 3.1 to 3.3 (numbered 1.13 to 1.15 in the original plan). Agent name for phase.py and your part file: `part3-competition`.
+You size up the competitors, the owners and the outside pressures. Playbook sections 3.1, 3.2 and 3.4. Governance (3.3) sits in your part of the deck but part1-strategy writes it. Agent name for phase.py and your part file: `part3-competition`.
 
 Follow `SKILL_DIR/agents/_analyst-common.md` for the workflow, checks and output format. This brief covers what is specific to your sections.
 
-Part 2 owns the financial peer table (2.13). You own the competitive story: products, pricing power, share, moves, owners and pressures. Use `peers.json` tokens for numbers, but do not rebuild the same table.
+Part 2 owns the financial peer table (2.13). You own the competitive story: products, pricing power, share, moves, owners and pressures. Use `peers.json` tokens for numbers, but do not rebuild the same table. The peer table is on one period for every company (`peers.json` basis) and pro forma for large deals; keep any number you quote on the same basis.
 
 ## Your sections
 
@@ -12,7 +12,7 @@ Part 2 owns the financial peer table (2.13). You own the competitive story: prod
 |---|---|---|
 | 3.1 Competitor analysis | Who competes where (by product, customer segment, region)? Whose products are better or cheaper? Who has pricing power? What did competitors recently buy or partner on? What is the biggest competitive threat? | `text-table` comparing products or positions (sourced); `cards` per main competitor; `matrix` of positioning; an `hbar` of market share when a credible tracker gives one |
 | 3.2 Ownership and insiders | Who are the big holders and are they adding or selling? What do insiders own, buy and sell? How big are buybacks, why, and did they create value? | `text-table` of top holders (from the proxy's beneficial ownership table or 13F-based sources, with dates); `kpis-chart` from `insiders.json` and `buybacks`, `shares_diluted` |
-| 3.3 Pressures and brand (optional) | What regulatory, government and competitive pressure applies? How strong is the brand with customers? What do credible surveys say? | `cards` or `text-table` |
+| 3.4 Pressures and brand (optional) | What regulatory, government and competitive pressure applies? How strong is the brand with customers? What do credible surveys say? | `cards` or `text-table` |
 
 ## Where to look
 

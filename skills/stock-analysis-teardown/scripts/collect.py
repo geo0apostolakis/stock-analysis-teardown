@@ -4,6 +4,7 @@
 usage: collect.py RUN_DIR [--peers AVGO,CRDO,3661.TW] [--skip-filings] [--adr-ratio N]
 
   1. SEC statements, filing text, Form 4 insiders for the company      (fetch_sec.py)
+     and the sector pack from the SIC code                             (sector.py)
   2. price, history, splits, beta, risk-free rate                      (fetch_market.py)
   3. every ratio                                                       (metrics.py compute)
   4. for each peer: SEC statements + price + ratios when it files with the SEC,
@@ -49,6 +50,8 @@ def main():
         sh(os.path.join(HERE, "fetch_sec.py"), args.run_dir, "--what", what)
     else:
         log("Not an SEC filer: skipping SEC statements. Build statements from annual reports (see data-room brief).")
+    if ident.get("sec_filer"):
+        sh(os.path.join(HERE, "sector.py"), "detect", args.run_dir)
     sh(os.path.join(HERE, "fetch_market.py"), args.run_dir)
     if os.path.exists(os.path.join(data, "statements.json")):
         extra = ["--adr-ratio", args.adr_ratio] if args.adr_ratio else []

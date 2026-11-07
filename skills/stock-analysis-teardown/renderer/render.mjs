@@ -183,7 +183,7 @@ function frame(s, deck, body, opts = {}) {
 }
 
 // ---------- layouts ----------
-const PART_NUM = { part1: '01', part2: '02', part3: '03', part4: '04', thesis: '05', appendix: 'A' };
+const PART_NUM = { part1: '01', part2: '02', part3: '03', part4: '04', part5: '05', part6: '06', part7: '07', thesis: '07', appendix: 'A' };
 
 const LAYOUTS = {
   cover(s, deck, bag) {
@@ -195,11 +195,11 @@ const LAYOUTS = {
         <div class="kicker">${rich(s.kicker || `Equity teardown · ${m.exchange ? m.exchange + ': ' : ''}${m.ticker}`)}</div>
         <h1 data-title data-lines="3" data-min="60">${rich(s.title || m.company)}</h1>
         ${s.lead || m.subtitle ? `<div class="sub">${rich(s.lead || m.subtitle)}</div>` : ''}
-        <div class="verdict"><div class="vk">Our read</div><div class="vv">${rich(m.verdict)}</div><div class="vl">${rich(m.verdict_line)}</div></div>
+        <div class="verdict"><div class="vk">Our read</div><div class="vv">${rich(m.verdict)}</div><div class="vl">${rich(m.verdict_line)}</div>${ratingBadge(m)}</div>
       </div>
       <div class="cv-r">${kpiRow(s.kpis)}${right}</div></div>
       <div class="cv-foot"><span>Prices as of <b>${esc(niceDate(m.as_of))}</b>.${conf}${m.fiscal_note ? ' ' + rich(m.fiscal_note) : ''}</span>
-        <span><b>Not investment advice.</b> Research from public filings and market data.</span></div>
+        <span><b>${m.rating ? 'Research rating, not investment advice.' : 'Not investment advice.'}</b> Research from public filings and market data.</span></div>
     </section>`;
   },
 
@@ -226,7 +226,7 @@ const LAYOUTS = {
       ? `<div class="badge"><div class="bk">Business quality</div><div class="bv">${Number(m.quality_score).toFixed(1)}<small> / 5</small></div>
          <div class="bs">Scorecard on page ${s.scorecard_page || 'in Part 1'}${m.data_confidence ? `. Data confidence ${esc(m.data_confidence)}` : ''}.</div></div>` : '';
     const body = `<div class="bd col">
-      <div class="es-v"><div><div class="vk">Our read</div><div class="vv">${rich(m.verdict)}</div><div class="vl">${rich(m.verdict_line)}</div></div>${q}</div>
+      <div class="es-v"><div><div class="vk">Our read</div><div class="vv">${rich(m.verdict)}</div><div class="vl">${rich(m.verdict_line)}</div>${ratingBadge(m)}</div>${q}</div>
       ${kpiRow(s.kpis, 'small')}
       <div class="sw">
         <div class="txt" data-fit="19"><div class="swh good"><i></i>What is working</div>${bulletList(s.strengths)}</div>
@@ -357,7 +357,7 @@ const LAYOUTS = {
     const items = s.items || [];
     const body = `<div class="bd col" style="gap:0"><ol class="srcs" data-fit="11.5">${items.map((x) => `<li><span class="sid">${esc(x.id)}</span><span>${rich(x.title)}${x.publisher ? `. ${rich(x.publisher)}` : ''}${x.date ? `, ${esc(x.date)}` : ''}.${x.vendor ? '<span class="vend">vendor</span>' : ''}
       <span class="u">${esc(x.url)}</span></span></li>`).join('')}</ol>
-      <p class="src-disc">Not investment advice. Research for education and discussion, built from public filings and market data as of ${esc(niceDate(deck.meta.as_of))}.</p></div>`;
+      <p class="src-disc">${deck.meta.rating ? 'The rating and price target are the teardown\'s own research view, set by stated rules. ' : ''}Not investment advice. Research for education and discussion, built from public filings and market data as of ${esc(niceDate(deck.meta.as_of))}.</p></div>`;
     return frame(s, deck, body, { noBottom: true });
   },
 
@@ -367,6 +367,15 @@ const LAYOUTS = {
     return frame(s, deck, body, { noBottom: true });
   },
 };
+
+function ratingBadge(m) {
+  const r = m.rating;
+  if (!r || !r.call) return '';
+  const cls = { Buy: 'buy', Hold: 'hold', Sell: 'sell' }[r.call] || 'hold';
+  const tgt = typeof r.target === 'number' ? `${esc(r.currency_symbol || '$')}${r.target.toFixed(0)}` : '';
+  return `<div class="rating r-${cls}"><span class="rc">${esc(r.call)}</span>${tgt ? `<span class="rt">12-month target <b>${tgt}</b>${
+    typeof r.upside === 'number' ? ` (${r.upside >= 0 ? '+' : '−'}${Math.abs(r.upside * 100).toFixed(0)}%)` : ''}</span>` : ''}</div>`;
+}
 
 const DEFAULT_DISCLAIMER = (m) => [
   `This teardown of ${m.company} (${m.ticker}) is research for education and discussion. It is not investment advice, not a recommendation to buy or sell any security, and not an offer of any kind.`,

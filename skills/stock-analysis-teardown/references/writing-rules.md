@@ -66,7 +66,24 @@ What makes it read well:
 - The words "comprehensive" and "meticulous". Say the specific thing instead, such as how many items were checked or what was covered.
 - The "by doing X and Y" construction ("margins rose by cutting costs and raising prices"). Say what happened as its own sentence ("Margins rose. The company cut costs and raised prices.").
 - Label colons ("The risk: customers leave."). Use the bullet `lead` field or two sentences. More than one colon in the prose of a slide is flagged. Most slides need none.
-- Rating language in the verdict. No Buy, Sell, Hold, Outperform, Overweight or price targets. The verdict is two to six words that describe the view ("Constructive but conditional", "Quality at a full price", "Cheap for a reason").
+- Rating language in the verdict, except in a rated run (`stock-teardown-rating`, see `agents/rating.md`). No Buy, Sell, Hold, Outperform, Overweight or price targets. The verdict is two to six words that describe the view ("Constructive but conditional", "Quality at a full price", "Cheap for a reason").
+
+- Absolute claims about risk ("leverage is not a risk", "there is no risk of a dividend cut"). Size the risk instead: what would trigger it and how much it would cost.
+- Naming a script or data file anywhere a reader can see it ("computed by metrics.py", "from peers.json"). Cite the filing, the statement or note, and the line. Chart sources for metric series are written automatically.
+
+## Financial honesty rules
+
+A professional reader stops trusting a deck at the first of these. The verifier-editor checks each one.
+
+- **Name the definition.** Free cash flow (CFO minus PP&E capex, after total cash capex, or the company's own figure), revenue (sales or total revenues and other income), ROIC (NOPAT over average equity plus debt minus cash). The same definition everywhere a number is reused (payout ratio, FCF yield, P/FCF).
+- **Like with like.** Peers on the same period and pro forma for big deals. ROE against the cost of equity, ROIC against the WACC. FCFF at the WACC, FCFE at the cost of equity.
+- **One period type per chart.** Fiscal years, year-to-date, quarters and TTM never share an axis. Compare 9M with 9M.
+- **Benchmarks are benchmarks.** An industry margin indicator is labelled "indicative industry benchmark", never the company's margin.
+- **Claims are claims.** Management's savings, synergies and recovery dates are "company-reported" until the filings show them.
+- **Explain changes with a bridge.** Production, earnings or cash moves get their drivers sized, not one cause.
+- **Keep disruptions apart.** Damaged or offline assets, and new projects, each with their own dates.
+- **Mid-cycle is a stated deck.** Never call an average of recent years "mid-cycle" without saying which prices it assumes.
+- **Probabilities have reasons.** A scenario weight without evidence is a guess; say what it rests on.
 
 ## Flagged for a second look
 
@@ -74,4 +91,4 @@ AI-sounding phrases ("delve", "tapestry", "testament to", "game-changer", "unpar
 
 ## The verdict
 
-The cover and executive summary carry the verdict and one sentence that justifies it. The verdict answers "is this a good business at this price?" in words. It must follow from Part 4 (what the price assumes) and 1.12 (business quality). If they pull in different directions, say that ("Great business, demanding price"). Every page that states a view has "Not investment advice" on the cover and the last page.
+The cover and executive summary carry the verdict and one sentence that justifies it. The verdict answers "is this a good business at this price?" in words. It must follow from Parts 4 and 5 (what the price assumes) and 1.9 (business quality). If they pull in different directions, say that ("Great business, demanding price"). Every page that states a view has "Not investment advice" on the cover and the last page.

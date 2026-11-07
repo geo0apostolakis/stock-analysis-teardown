@@ -261,3 +261,13 @@ td.na { color: var(--muted); }
 .bul > li { margin-bottom: .62em; }
 .src-disc { margin: 14px 0 0; font-size: 12.5px; color: var(--muted); }
 td.wrap { white-space: normal; text-wrap: pretty; min-width: 9em; }
+
+/* rating badge (rated teardowns only) */
+.rating { display: flex; align-items: baseline; gap: 18px; margin-top: 14px; }
+.rating .rc { font-family: var(--sans); font-weight: 700; font-size: 22px; letter-spacing: .04em; text-transform: uppercase;
+  padding: 4px 14px; border-radius: 4px; color: #fff; background: var(--ink); }
+.rating.r-buy .rc { background: #1f7a4d; }
+.rating.r-hold .rc { background: #8a6d1f; }
+.rating.r-sell .rc { background: #a23b2a; }
+.rating .rt { font-size: 18px; color: var(--muted, #555); }
+.rating .rt b { color: var(--ink); }

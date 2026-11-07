@@ -56,11 +56,13 @@ def main():
     ap.add_argument("ticker")
     ap.add_argument("--out-root", default=None)
     ap.add_argument("--date", default=today())
+    ap.add_argument("--rating", action="store_true",
+                    help="rated teardown: Buy/Hold/Sell and a 12-month price target (the stock-teardown-rating skill)")
     args = ap.parse_args()
 
     ticker = args.ticker.strip().upper()
     out_root = os.path.abspath(args.out_root or default_out_root())
-    run_dir = os.path.join(out_root, f"{ticker.replace('/', '-')}-{args.date}")
+    run_dir = os.path.join(out_root, f"{ticker.replace('/', '-')}-{args.date}" + ("-rated" if args.rating else ""))
     paths = run_paths(run_dir)
     for key in ("data", "notes", "parts", "build"):
         os.makedirs(paths[key], exist_ok=True)
@@ -117,7 +119,7 @@ def main():
     if identity.get("name"):
         identity["display_name"] = display_name(identity["name"])
     update_run(run_dir, identity=identity, created=today(), as_of=args.date,
-               phases={"resolve": "done"}, path=run_dir)
+               phases={"resolve": "done"}, path=run_dir, rating=args.rating)
     write_json(os.path.join(paths["data"], "identity.json"), identity)
     log(f"{identity.get('name')} | {identity.get('exchange')} | CIK {identity.get('cik')} | FYE {identity.get('fiscal_year_end_mmdd')}")
     print(run_dir)

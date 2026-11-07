@@ -118,6 +118,43 @@ def series_values(metric, cats, ctx, quarterly, where):
     return [s["values"].get(c) for c in cats]
 
 
+PERIOD_KINDS = [("9M", re.compile(r"\b9M|nine months", re.I)), ("H1", re.compile(r"\b(H[12]|6M|half)", re.I)),
+                ("Q", re.compile(r"\bQ[1-4]\b|\b[1-4]Q", re.I)), ("TTM", re.compile(r"\bTTM|LTM\b", re.I)),
+                ("FY", re.compile(r"\bFY|^(19|20)\d\d$"))]
+
+
+def period_kind(label):
+    for k, rx in PERIOD_KINDS:
+        if rx.search(str(label)):
+            return k
+    return None
+
+
+def auto_source(metrics_used, ctx, quarterly):
+    """The source line under a chart, built from the filings and formulas behind its series."""
+    prov = ctx.m.get("provenance") or {}
+    spans, bits = [], []
+    for k in metrics_used:
+        pv = prov.get(k)
+        if not pv:
+            continue
+        if pv.get("filings") and pv["filings"] not in spans:
+            spans.append(pv["filings"])
+        label = re.sub(r"\s*\(.*\)$", "", (ctx.m.get("series", {}).get(k) or {}).get("label", k))
+        if pv.get("formula"):
+            f = pv["formula"]
+            bits.append(f"{label} = {f if f[1:2].isupper() else f[0].lower() + f[1:]}")
+        elif pv.get("inputs"):
+            st = pv["inputs"][0].get("statement")
+            bits.append(f"{label} as reported" + (f" in the {st}" if st else ""))
+        elif pv.get("text"):
+            bits.append(pv["text"])
+    head = "; ".join(spans) if spans else ("Form 10-Q quarterly filings" if quarterly else "SEC filings")
+    if quarterly:
+        head = "Form 10-Q and 10-K, quarters derived from year-to-date figures"
+    return head + (". " + ". ".join(dict.fromkeys(bits)) if bits else "") + "."
+
+
 def resolve_chart(ch, ctx, where):
     ch = copy.deepcopy(ch)
     kind = ch["kind"]
@@ -224,6 +261,15 @@ def resolve_chart(ch, ctx, where):
             out.append(s)
         ch["series"] = out
         ch["categories"] = [ctx.text(c, where) for c in cats] if cats else ch.get("categories", [])
+        kinds = {period_kind(c) for c in ch["categories"]} - {None}
+        if len(kinds) > 1 and ch.get("kind") not in ("hbar", "scatter", "table"):
+            ctx.errors.append(f"{where}: categories mix period types {sorted(kinds)} ({ch['categories']}). Put FY, 9M, "
+                              f"quarterly and TTM values on separate charts, or compare like periods only")
+        used = [s["metric"] for s in ch.get("series", []) if s.get("metric")]
+        if used:
+            src = auto_source(used, ctx, quarterly)
+            extra = ch.get("source_note")
+            ch["source"] = src + (f" {ctx.text(extra, where)}" if extra else "")
         if ch.get("series") and ch["categories"] and any(len(s["data"]) != len(ch["categories"]) for s in out):
             ctx.errors.append(f"{where}: series length does not match categories")
         for a in ch.get("annotations", []):
@@ -409,7 +455,7 @@ def resolve_table(t, ctx, where):
         header = ["Company"] + [cols_all.get(c, {"label": c})["label"].split(",")[0] for c in cols]
         rows, heat = [], []
         for r in ctx.peers.get("rows", []):
-            cells = [f"{r.get('name') or r['ticker']} ({r['ticker']})"]
+            cells = [f"{r.get('name') or r['ticker']} ({r['ticker']})" + (", pro forma" if r.get("pro_forma") else "")]
             hv = [None]
             for c in cols:
                 v = r.get(c)
@@ -422,8 +468,13 @@ def resolve_table(t, ctx, where):
         t.update({"header": header, "rows": rows, "heat_values": heat, "highlight_row": 0,
                   "col_align": ["left"] + ["right"] * len(cols)})
         manual = [r["ticker"] for r in ctx.peers.get("rows", []) if r.get("manual")]
-        t.setdefault("note", "TTM = trailing twelve months. SEC filers computed from filings by metrics.py"
-                     + (f"; {', '.join(manual)} entered from cited sources." if manual else "."))
+        basis = ctx.peers.get("basis", "ttm")
+        pf = [f"{r['ticker']} {r['pro_forma']}" for r in ctx.peers.get("rows", []) if r.get("pro_forma")]
+        t.setdefault("note", (f"Every company on {basis}; multiples are today's market value over {basis} figures. " if basis != "ttm"
+                              else "TTM = trailing twelve months, each company to its latest quarter. ")
+                     + "From each company's 10-K, 10-Q or 20-F (SEC XBRL)"
+                     + (f"; {', '.join(manual)} entered from cited sources" if manual else "")
+                     + (". Pro forma " + " ".join(pf) if pf else "."))
     elif src == "financials":
         cats = ctx.meta.get("display_periods", [])
         keys = t.get("metrics") or ["revenue", "revenue_growth", "gross_margin", "operating_margin", "net_income", "eps_diluted",
@@ -458,17 +509,92 @@ def resolve_table(t, ctx, where):
     elif src == "scenarios":
         sc = ctx.val.get("scenarios") or {}
         psym = currency_symbol(ctx.meta.get("price_currency") or ctx.meta.get("currency"))
-        header = ["Case", "Probability", "10-yr revenue CAGR", "Year-10 owner FCF margin", "Value per share", "vs price"]
+        driver = ctx.val.get("model") == "driver"
+        decks = list((next(iter(sc.values()), {}) or {}).get("decks_y1", {}) or {})[:2] if driver else []
+        header = (["Case", "Probability"] + [f"{(ctx.val.get('deck_labels') or {}).get(d) or d.replace('_', ' ').capitalize()}, yr 1" for d in decks]
+                  + ["EBITDA, yr 1", "Value per share", "vs price"]) if driver else \
+            ["Case", "Probability", "10-yr revenue CAGR", "Year-10 owner FCF margin", "Value per share", "vs price"]
         rows = []
         for n in ("bear", "base", "bull"):
             s = sc.get(n)
             if not s:
                 continue
+            if driver:
+                rows.append([n.capitalize(), fmt(s.get("probability"), "pct", "pct")]
+                            + [fmt(s["decks_y1"][d], "num", "num1") for d in decks]
+                            + [fmt(s["ebitda_y1"], "money_m", sym=currency_symbol(ctx.meta.get("currency"))),
+                               f"{fmt(0, 'ps', 'ps0', sym=psym)}, wiped out" if s.get("equity_wiped_out") else fmt(s["per_share"], "ps", sym=psym),
+                               fmt(s["upside"], "pct", "pct+")])
+                continue
             rows.append([n.capitalize(), fmt(s.get("probability"), "pct", "pct"), fmt(s["revenue_cagr_10y"], "pct", "pct1"),
                          fmt(s["year10_fcf_margin"], "pct", "pct1"),
                          f"{fmt(0, 'ps', 'ps0', sym=psym)}, wiped out" if s.get("equity_wiped_out") else fmt(s["per_share"], "ps", sym=psym),
                          fmt(s["upside"], "pct", "pct+")])
-        t.update({"header": header, "rows": rows, "col_align": ["left"] + ["right"] * 5})
+        t.update({"header": header, "rows": rows, "col_align": ["left"] + ["right"] * (len(header) - 1)})
+        reasons = " ".join(f"{n.capitalize()} case, {sc[n].get('probability_reason').rstrip('.')}." for n in ("bear", "base", "bull")
+                           if sc.get(n, {}).get("probability_reason"))
+        if reasons:
+            t.setdefault("note", "Why these weights. " + reasons)
+    elif src == "driver_sensitivity":
+        ds = ctx.val.get("driver_sensitivity") or {}
+        if not ds:
+            ctx.errors.append(f"{where}: no driver sensitivity; set model to driver and run valuation.py run")
+            return t
+        psym = currency_symbol(ctx.meta.get("price_currency") or ctx.meta.get("currency"))
+        steps = next(iter(ds.values()))["change"]
+        header = ["Input moved on its own"] + [fmt(x, "pct", "pct+") for x in steps]
+        rows, heat = [], []
+        for d, v in ds.items():
+            deck_label = ((ctx.val.get("deck_labels") or {}).get(d)) or d.replace("_", " ").capitalize()
+            name = "Production volume" if d == "volume" else deck_label + " deck"
+            ch = v["change"]
+            rows.append([name] + [fmt(x, "ps", "ps0", sym=psym) if x is not None else "n/a" for x in v["per_share"]]
+                        + ([] if len(ch) == len(steps) else [""] * (len(steps) - len(ch))))
+            heat.append([None] + v["per_share"])
+        t.update({"header": header, "rows": rows, "heat_values": heat, "col_align": ["left"] + ["right"] * len(steps)})
+        t.setdefault("note", f"Base-case value per share with one input moved and the rest held. Volume steps are "
+                             f"{', '.join(fmt(x, 'pct', 'pct+') for x in ds.get('volume', {}).get('change', []))}. "
+                             f"Current price {fmt(ctx.val.get('price'), 'ps', sym=psym)}.")
+    elif src == "sotp":
+        so = ctx.val.get("sotp")
+        if not so:
+            ctx.errors.append(f"{where}: no SOTP; fill driver.sotp_multiples and run valuation.py run")
+            return t
+        sym = currency_symbol(ctx.meta.get("currency"))
+        psym = currency_symbol(ctx.meta.get("price_currency") or ctx.meta.get("currency"))
+        header = ["Segment", "EBITDA, yr 1 base", "EV/EBITDA", "Value", "DCF value"]
+        rows = [[p["segment"].replace("_", " ").capitalize(), fmt(p["ebitda_y1"], "money_m", sym=sym),
+                 fmt(p["ev_ebitda"], "x") if p["ev_ebitda"] is not None else "n/a",
+                 fmt(p["value"], "money_m", sym=sym) if p["value"] is not None else "n/a",
+                 fmt(p["dcf_value"], "money_m", sym=sym) if p.get("dcf_value") is not None else "n/a"] for p in so["parts"]]
+        rows.append(["Corporate costs", fmt(-so["corporate_cost"], "money_m", sym=sym), fmt(so["corporate_multiple"], "x"),
+                     fmt(-so["corporate_cost"] * so["corporate_multiple"], "money_m", sym=sym), ""])
+        br = ctx.val.get("bridge") or {}
+        rows.append(["Enterprise value", "", "", fmt(so["ev"], "money_m", sym=sym), ""])
+        rows.append(["Less net debt, minorities, other claims", "", "",
+                     fmt(-(br.get("net_debt", 0) + br.get("minority_interest", 0) + br.get("other_claims", 0)), "money_m", sym=sym), ""])
+        rows.append(["Value per share", "", "", fmt(so["per_share"], "ps", sym=psym), fmt(so["upside"], "pct", "pct+") + " vs price"])
+        t.update({"header": header, "rows": rows, "col_align": ["left"] + ["right"] * 4})
+        why = "; ".join(f"{p['segment'].replace('_', ' ')} {p['reason']}" for p in so["parts"] if p.get("reason"))
+        if why:
+            t.setdefault("note", "Multiples. " + why)
+    elif src == "wacc_build":
+        wb = ctx.val.get("wacc_build")
+        if not wb:
+            ctx.errors.append(f"{where}: no WACC build; run valuation.py run")
+            return t
+        P = lambda x: fmt(x, "pct", "pct1") if x is not None else "n/a"  # noqa: E731
+        rows = [["Risk-free rate", P(wb["risk_free"]), wb.get("risk_free_source") or "US 10-year Treasury"],
+                ["Beta (raw / used)", f"{wb['beta_raw']:.2f} / {wb['beta_used']:.2f}" if wb.get("beta_raw") is not None else f"{wb['beta_used']:.2f}",
+                 wb.get("beta_reason") or "Weekly returns vs SPY, Blume-adjusted"],
+                ["Equity risk premium", P(wb["erp"]), wb.get("erp_reason") or ""],
+                ["Cost of equity", P(wb["cost_of_equity"]), "Risk-free + beta x ERP"],
+                ["Cost of debt, pre-tax", P(wb["cost_of_debt_pre_tax"]), wb.get("cost_of_debt_reason") or wb.get("cost_of_debt_basis") or ""],
+                ["Cost of debt, after tax", P(wb["cost_of_debt_pre_tax"] * (1 - wb["tax_rate"])), f"At a {P(wb['tax_rate'])} tax rate"],
+                ["Weights (equity / debt)", f"{P(wb['equity_weight'])} / {P(wb['debt_weight'])}", "Market cap and latest total debt"],
+                ["WACC", P(wb["wacc"]), "Discount rate for free cash flow to the firm"]]
+        t.update({"header": ["Input", "Value", "Basis"], "rows": [[ctx.text(c, where) for c in r] for r in rows],
+                  "col_align": ["left", "right", "left"]})
     else:
         header = [ctx.text(h, where) for h in t.get("columns", [])]
         rows = [[ctx.text(c, where) if isinstance(c, str) else (fmt(c, "num") if isinstance(c, (int, float)) else "")

@@ -114,7 +114,7 @@ Point positions are the teardown's judgment. Explain them in the bullets.
 Up to five items in a row, six to ten in two columns. Each `{date, title, body, refs}`.
 
 ### scorecard
-Criteria scored 1 to 5 in half steps with a one-line reason each. Used for 1.12. The overall score is `meta.quality_score`.
+Criteria scored 1 to 5 in half steps with a one-line reason each. Used for 1.9. The overall score is `meta.quality_score`.
 
 ### thesis
 `paragraphs` (two or three), `watchlist` (four to six "what would change my mind" signposts, each with a `lead` naming the metric and `text` giving the threshold).

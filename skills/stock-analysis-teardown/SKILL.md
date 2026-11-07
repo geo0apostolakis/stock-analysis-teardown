@@ -1,6 +1,6 @@
 ---
 name: stock-analysis-teardown
-description: Turn a stock ticker into a 16:9 equity research deck (PDF, about 30 to 40 slides) that tears the company down section by section. Eight agents do the work. A data-room agent pulls SEC filings, XBRL financials, prices and insider trades, five analysts research the business, strategy, financials, competitors and owners, and valuation in parallel, a verifier-editor checks every number and writes the verdict, and a designer renders and inspects the PDF. Use when the user types /stock-analysis-teardown TICKER, or asks for a teardown, equity research report, investment deck or deep dive on a listed company.
+description: Turn a stock ticker into a 16:9 equity research deck (PDF, about 30 to 40 slides) that tears the company down section by section. Nine agents do the work in seven parts. A data-room agent pulls SEC filings, XBRL financials, prices and insider trades and picks a sector pack (oil and gas adds reserves, production and a commodity driver DCF), six analysts research the business, strategy and risks, financials, competitors and governance, relative valuation, and intrinsic value (DCF, sensitivities, sum of the parts) in parallel, a verifier-editor checks every number and writes the verdict, and a designer renders and inspects the PDF. Use when the user types /stock-analysis-teardown TICKER, or asks for a teardown, equity research report, investment deck or deep dive on a listed company.
 argument-hint: TICKER [--peers T1,T2,T3] [--out DIR]
 ---
 
@@ -26,8 +26,10 @@ Chrome or Chromium must be installed (or `CHROME_PATH` set) for the PDF. SEC ask
 ## 1. Resolve and create the run
 
 ```
-python3 SKILL_DIR/scripts/resolve.py TICKER [--out-root DIR]
+python3 SKILL_DIR/scripts/resolve.py TICKER [--out-root DIR] [--rating]
 ```
+
+`--rating` is passed only by the `stock-teardown-rating` skill. It makes a separate run folder (`TICKER-DATE-rated`) and the editor then adds a Buy/Hold/Sell call and a 12-month price target by the rules in `agents/rating.md`. This skill never passes it.
 
 The last line printed is `RUN_DIR`. If the folder already existed, run `python3 SKILL_DIR/scripts/phase.py RUN_DIR`, tell the user which phases are done, and resume from the first phase that is not `done`.
 
@@ -39,17 +41,17 @@ Launch one general-purpose agent and wait for it to finish:
 
 > You are the data-room agent of the stock-analysis-teardown skill. Read SKILL_DIR/agents/data-room.md and follow it exactly. RUN_DIR=<abs path>. SKILL_DIR=<abs path>. Ticker: <TICKER>. Peers requested by the user: <list or "none">.
 
-When it returns, check that `RUN_DIR/data/fact-pack.md`, `data/metrics.json` and `data/peers.json` exist. If the agent reported a blocking problem (no financial data at all), tell the user and stop.
+When it returns, check that `RUN_DIR/data/fact-pack.md`, `data/metrics.json`, `data/peers.json` and `data/sector.json` exist. Tell the user in one line which sector pack applies (or none). If the agent reported a blocking problem (no financial data at all), tell the user and stop.
 
-## 3. Five analysts (in parallel)
+## 3. Six analysts (in parallel)
 
-Launch all five in one message so they run at the same time. Each gets the same prompt shape:
+Launch all six in one message so they run at the same time. Each gets the same prompt shape:
 
 > You are the <NAME> agent of the stock-analysis-teardown skill. Read SKILL_DIR/agents/_analyst-common.md and SKILL_DIR/agents/<NAME>.md and follow them exactly. RUN_DIR=<abs path>. SKILL_DIR=<abs path>. Ticker: <TICKER>.
 
-`NAME` is `part1-business`, `part1-strategy`, `part2-financials`, `part3-competition`, `part4-valuation`.
+`NAME` is `part1-business`, `part1-strategy`, `part2-financials`, `part3-competition`, `part4-valuation`, `part5-dcf`.
 
-Wait until all five have reported. Then confirm each part exists and passes:
+Wait until all six have reported. Then confirm each part exists and passes:
 
 ```
 python3 SKILL_DIR/scripts/validate.py RUN_DIR --part parts/<NAME>.json
@@ -77,7 +79,7 @@ Tell the user, briefly:
 
 - the PDF path
 - page count and how long the run took
-- the verdict and verdict line from `deck.json` meta
+- the verdict and verdict line from `deck.json` meta (and the rating, target and rule in a rated run)
 - data confidence and any sections skipped or gaps the agents reported
 - that it is research, not investment advice
 
@@ -85,6 +87,6 @@ Offer to open the PDF (`open <path>` on macOS).
 
 ## Notes
 
-- A run takes roughly 30 to 60 minutes and uses a lot of tokens, because five agents research the web in parallel.
+- A run takes roughly 30 to 60 minutes and uses a lot of tokens, because six agents research the web in parallel.
 - Every number on a slide is either computed by the scripts, cited to a numbered source, or marked as the teardown's own view. `validate.py` enforces this before anything is rendered.
 - The scripts use only the Python standard library. The renderer needs Node 22 or newer (one npm dependency, ECharts) and a local Chrome.

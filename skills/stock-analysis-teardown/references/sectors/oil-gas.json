@@ -1,0 +1,318 @@
+{
+  "pack": "oil-gas",
+  "title": "Oil and gas (integrated majors, E&Ps, refiners)",
+  "sic": [
+    1311,
+    1321,
+    2911,
+    2990,
+    5171,
+    5172
+  ],
+  "dcf_model": "driver",
+  "make_core": [
+    "5.4",
+    "2.15"
+  ],
+  "sections": [
+    {
+      "id": "1.10",
+      "part": "part1",
+      "owner": "part1-business",
+      "core": true,
+      "title": "Reserves and resource base",
+      "covers": [
+        "Proved reserves, developed and undeveloped, oil and gas split",
+        "Share of proved undeveloped (PUD) and the capex it needs",
+        "Reserve replacement ratio, organic (extensions, discoveries, revisions) and total (with acquisitions), three-year average",
+        "Reserve life (proved reserves / annual production)",
+        "The largest fields or basins and what share of reserves they hold"
+      ],
+      "suggested_visuals": [
+        "kpis-chart",
+        "stacked-bar of proved developed vs undeveloped",
+        "table of key fields"
+      ],
+      "data": "10-K Supplemental information on oil and gas exploration and production activities (reserves tables)"
+    },
+    {
+      "id": "1.11",
+      "part": "part1",
+      "owner": "part1-business",
+      "core": true,
+      "title": "Production by region and the production bridge",
+      "covers": [
+        "Production (kboe/d) by region and by product for five years",
+        "A bridge from last year to this year: base decline, new projects, acquisitions, divestments, entitlement and price effects, downtime and disruptions",
+        "Disruptions sized on their own and kept apart from growth projects"
+      ],
+      "suggested_visuals": [
+        "waterfall of the production bridge",
+        "stacked-bar of production by region"
+      ],
+      "data": "10-K Item 2 Properties (production by region), earnings release volume reconciliation, Financial and Operating Review"
+    },
+    {
+      "id": "2.16",
+      "part": "part2",
+      "owner": "part2-financials",
+      "core": true,
+      "title": "Unit costs and breakevens",
+      "covers": [
+        "Production (lifting) cost per boe by region from the results-of-operations table",
+        "DD&A per boe and finding and development cost per boe (three-year average, costs incurred / reserve additions)",
+        "Cash breakeven Brent for the dividend and for dividend plus buybacks, the company figure and an own estimate",
+        "Cost savings split into company-reported and those visible in the filings"
+      ],
+      "suggested_visuals": [
+        "bar of cost per boe by region",
+        "kpis-chart of breakevens"
+      ],
+      "data": "10-K Supplemental information: results of operations, costs incurred, capitalized costs"
+    },
+    {
+      "id": "2.17",
+      "part": "part2",
+      "owner": "part2-financials",
+      "core": true,
+      "title": "Segment earnings, capital employed and returns",
+      "covers": [
+        "Earnings by segment for five years (Upstream, Energy Products, Chemical Products, Specialty Products or the company's own segments)",
+        "Capital employed by segment and segment return on capital",
+        "Intersegment sales eliminated so segment revenue does not double count",
+        "For each weak segment, whether the weakness is cyclical (margin at the bottom of its range) or structural (capacity, feedstock, demand)"
+      ],
+      "suggested_visuals": [
+        "stacked-bar of segment earnings",
+        "table of segment capital employed and ROCE"
+      ],
+      "data": "10-K segment note (earnings and capital employed by segment), Financial and Operating Review"
+    }
+  ],
+  "required_kpis": [
+    {
+      "key": "proved_reserves_mmboe@FY",
+      "unit": "num",
+      "where": "10-K reserves table, total proved, oil-equivalent"
+    },
+    {
+      "key": "pud_share@FY",
+      "unit": "pct",
+      "where": "proved undeveloped / total proved"
+    },
+    {
+      "key": "rrr_organic@FY",
+      "unit": "pct",
+      "where": "(extensions + discoveries + revisions + improved recovery) / production, three-year average also"
+    },
+    {
+      "key": "rrr_total@FY",
+      "unit": "pct",
+      "where": "all additions including purchases / production"
+    },
+    {
+      "key": "reserve_life_years@FY",
+      "unit": "num",
+      "where": "proved reserves / annual production"
+    },
+    {
+      "key": "production_kboed@FY",
+      "unit": "num",
+      "where": "10-K Item 2 or the earnings release, total and by region (production_kboed_<region>@FY)"
+    },
+    {
+      "key": "production_cost_per_boe@FY",
+      "unit": "ps",
+      "where": "results of operations: production costs / production"
+    },
+    {
+      "key": "dda_per_boe@FY",
+      "unit": "ps",
+      "where": "results of operations: DD&A / production"
+    },
+    {
+      "key": "fd_cost_per_boe_3y",
+      "unit": "ps",
+      "where": "costs incurred (exploration + development) / reserve additions, three years"
+    },
+    {
+      "key": "segment_earnings_<segment>@FY",
+      "unit": "money_m",
+      "where": "segment note"
+    },
+    {
+      "key": "segment_capital_employed_<segment>@FY",
+      "unit": "money_m",
+      "where": "segment note or Financial and Operating Review"
+    },
+    {
+      "key": "revenue_sales@FY",
+      "unit": "money_m",
+      "where": "income statement, 'Sales and other operating revenue', every display year and @TTM"
+    },
+    {
+      "key": "capex_total_cash@FY",
+      "unit": "money_m",
+      "where": "cash flow statement: additions to PP&E + additions to investments and advances, every display year and @TTM"
+    },
+    {
+      "key": "fcf_company_reported@FY",
+      "unit": "money_m",
+      "where": "earnings release free cash flow definition, every display year and @TTM, with the definition in --note"
+    }
+  ],
+  "rules": [
+    "Benchmark margins (an industry refining margin indicator, a chemical margin index) are labelled 'indicative industry benchmark', never the company's own margin. Put the company's realized figure next to it when it is disclosed.",
+    "Damaged, shut-in or offline assets get their own line with a recovery date and a source. New projects get theirs. Never net the two into one 'LNG growth' or 'production growth' number, and use the same recovery date in every scenario narrative.",
+    "Production changes are explained with a bridge, not with one cause.",
+    "Cost savings are 'company-reported' unless they show in unit costs in the filings.",
+    "Peers are compared on the same period (peers.py picks it) and pro forma for large deals closed in that period (peers.py proforma).",
+    "EV/Sales and the historical P/E carry little weight for a commodity producer. Lead with EV/EBITDA, P/CFO and FCF yield at a stated price deck.",
+    "Mid-cycle is a price deck, not the average of the last three years of EPS. State the Brent, gas and refining margin a 'normal' year assumes."
+  ],
+  "peer_notes": "Integrated majors (XOM, CVX, SHEL, TTE, BP) compare with each other. E&Ps (COP, EOG, OXY) and refiners (VLO, MPC, PSX) are segment comparables for the SOTP, not whole-company peers.",
+  "driver_template": {
+    "_read_me": "Every TODO needs a number from the 10-K or a dated source and a reason in the _reason fields. Volumes are per year (kboe/d x 0.365 = million boe a year; kbd x 0.365 = million bbl). Prices are per unit, so volume x price lands in $ millions. Lists cover years 1-10; a short list repeats its last value. A dict keyed bear/base/bull gives a path per scenario.",
+    "tax_rate": 0.25,
+    "tax_rate_reason": "TODO: blended non-upstream rate from the tax note",
+    "wc_pct_of_ebitda_change": 0.1,
+    "wc_reason": "Working capital moves with prices; 10% of the EBITDA change ties up or releases cash",
+    "corporate_cost_m": "TODO",
+    "corporate_cost_reason": "TODO: Corporate and Financing segment earnings ex interest, from the segment note",
+    "reverse_deck": "brent",
+    "price_decks": {
+      "brent": {
+        "unit": "$/bbl",
+        "bear": "TODO",
+        "base": "TODO",
+        "bull": "TODO",
+        "source": "TODO: futures strip date and publisher; the base deck should sit near the strip for years 1-2 then fade to a stated long-run price",
+        "label": "Brent"
+      },
+      "henry_hub": {
+        "unit": "$/mmbtu",
+        "bear": "TODO",
+        "base": "TODO",
+        "bull": "TODO",
+        "source": "TODO",
+        "label": "Henry Hub gas"
+      },
+      "refining_margin": {
+        "unit": "$/bbl indicative industry benchmark",
+        "bear": "TODO",
+        "base": "TODO",
+        "bull": "TODO",
+        "source": "TODO: the company's own refining margin indicator or a public crack spread, labelled as a benchmark",
+        "label": "Refining margin benchmark"
+      },
+      "chemical_margin": {
+        "unit": "$/t indicative",
+        "bear": "TODO",
+        "base": "TODO",
+        "bull": "TODO",
+        "source": "TODO",
+        "label": "Chemical margin benchmark"
+      }
+    },
+    "segments": {
+      "upstream": {
+        "type": "commodity",
+        "volume": "TODO million boe per year (path; kboe/d x 0.365)",
+        "volume_factor": {
+          "bear": 1.0,
+          "base": 1.0,
+          "bull": 1.0
+        },
+        "drivers": [
+          {
+            "deck": "brent",
+            "realization": "TODO realized liquids price / Brent",
+            "weight": "TODO liquids share of production"
+          },
+          {
+            "deck": "henry_hub",
+            "realization": "TODO realized gas $/boe per $/mmbtu of Henry Hub (6 mcf per boe x gas realization ratio; LNG-linked gas realizes far above Henry Hub)",
+            "weight": "TODO gas share"
+          }
+        ],
+        "unit_cost": "TODO $/boe: production cost + transport + taxes other than income",
+        "fixed_cost_m": 0,
+        "dna_m": "TODO",
+        "capex_m": "TODO upstream capex path",
+        "tax_rate": "TODO upstream effective rate (higher than corporate; see results of operations)"
+      },
+      "energy_products": {
+        "type": "commodity",
+        "volume": "TODO million bbl refinery throughput per year",
+        "drivers": [
+          {
+            "deck": "refining_margin",
+            "realization": "TODO capture rate of the benchmark",
+            "weight": 1.0
+          }
+        ],
+        "unit_cost": "TODO $/bbl cash opex",
+        "fixed_cost_m": 0,
+        "dna_m": "TODO",
+        "capex_m": "TODO",
+        "tax_rate": 0.23
+      },
+      "chemical_products": {
+        "type": "commodity",
+        "volume": "TODO million tonnes of prime product sales per year",
+        "drivers": [
+          {
+            "deck": "chemical_margin",
+            "realization": "TODO",
+            "weight": 1.0
+          }
+        ],
+        "unit_cost": "TODO $/t",
+        "fixed_cost_m": 0,
+        "dna_m": "TODO",
+        "capex_m": "TODO",
+        "tax_rate": 0.23
+      },
+      "specialty_products": {
+        "type": "fixed",
+        "ebitda_m": {
+          "bear": "TODO",
+          "base": "TODO",
+          "bull": "TODO"
+        },
+        "dna_m": "TODO",
+        "capex_m": "TODO",
+        "tax_rate": 0.23
+      }
+    },
+    "sotp_multiples": {
+      "upstream": {
+        "ev_ebitda": "TODO",
+        "reason": "TODO: large-cap E&P EV/EBITDA on the same deck (COP, EOG), from peers.json or a dated source"
+      },
+      "energy_products": {
+        "ev_ebitda": "TODO",
+        "reason": "TODO: refiners (VLO, MPC, PSX) mid-cycle EV/EBITDA"
+      },
+      "chemical_products": {
+        "ev_ebitda": "TODO",
+        "reason": "TODO: commodity chemicals (DOW, LYB) mid-cycle EV/EBITDA"
+      },
+      "specialty_products": {
+        "ev_ebitda": "TODO",
+        "reason": "TODO: lubricants and specialty chemicals peers"
+      },
+      "corporate": {
+        "ev_ebitda": "TODO",
+        "reason": "Capitalize corporate costs at the blended multiple"
+      }
+    },
+    "sensitivity_steps": [
+      -0.2,
+      -0.1,
+      0.0,
+      0.1,
+      0.2
+    ]
+  }
+}

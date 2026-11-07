@@ -45,6 +45,11 @@ BANNED_WARN = ["delve", "tapestry", "testament to", "game-changer", "game-changi
                "it's worth noting", "it is worth noting", "in today's", "navigate the", "a myriad"]
 VERDICT_WORDS = re.compile(r"\b(strong buy|buy|sell|hold|outperform|underperform|overweight|underweight|"
                            r"accumulate|reduce|price target)\b", re.I)
+# absolute claims about risk; size the risk instead ("net debt of 0.3x EBITDA would reach 1.2x at $50 Brent")
+ABSOLUTE_RISK = re.compile(r"\b(is|are|was|poses?)\s+(not|no|never)\s+(a\s+)?(real\s+)?(risk|concern|issue|threat)\b|"
+                           r"\b(no|zero)\s+(real\s+)?(risk|chance)\s+(of|that|to)\b|\bcannot\s+(fail|go wrong|lose)\b|"
+                           r"\b(risk|threat)[- ]free\s+(balance sheet|business|dividend|payout)", re.I)
+SCRIPT_REF = re.compile(r"\b[\w-]+\.(py|mjs|js|json)\b|\bvia (the )?script", re.I)
 LABEL_COLON = re.compile(r"^\s*[A-Z][\w &/'’()+-]{0,32}:\s")
 BY_ING = re.compile(r"\bby\s+\w+ing\b[^.;!?]{0,90}?\band\s+\w+ing\b", re.I)
 DOUBLE = re.compile(r"\b(\w{2,})\s+\1\b", re.I)
@@ -268,6 +273,13 @@ def check_writing(text, where, kind, issues):
     for w in BANNED_WARN:
         if w in low:
             issues.append(("warn", where, f"AI-sounding phrase '{w}'"))
+    if ABSOLUTE_RISK.search(t):
+        issues.append(("error", where, f"absolute risk claim '{ABSOLUTE_RISK.search(t).group(0)}'; say how big the risk "
+                                       f"is and what would make it bite"))
+    if SCRIPT_REF.search(text):
+        issues.append(("error", where, f"names a script or data file ('{SCRIPT_REF.search(text).group(0)}'); cite the "
+                                       f"filing, statement and line instead (chart sources are built automatically "
+                                       f"from metric series)"))
     if kind in ("prose", "title") and LABEL_COLON.match(t):
         issues.append(("error", where, "label colon at the start ('The fix: ...'); use the bullet 'lead' field or two sentences"))
     if BY_ING.search(t):
@@ -307,17 +319,33 @@ def check(run_dir, deck_path=None):
     issues = []
     numbers = []
     meta = deck.get("meta") or {}
+    rated = bool((read_json(paths["run_json"], {}) or {}).get("rating"))
 
     for k in ("verdict", "verdict_line"):
         if meta.get(k):
             check_writing(meta[k], f"meta.{k}", "prose", issues)
-            if VERDICT_WORDS.search(meta[k]):
+            if VERDICT_WORDS.search(meta[k]) and not rated:
                 issues.append(("error", f"meta.{k}", f"rating language '{VERDICT_WORDS.search(meta[k]).group(0)}'; describe the view in words, no Buy/Sell/Hold"))
     if meta.get("subtitle"):
         check_writing(meta["subtitle"], "meta.subtitle", "prose", issues)
+    if rated:
+        r = meta.get("rating") or {}
+        if r.get("call") not in ("Buy", "Hold", "Sell"):
+            issues.append(("error", "meta.rating.call", "rated teardown needs meta.rating.call = Buy, Hold or Sell"))
+        if not isinstance(r.get("target"), (int, float)):
+            issues.append(("error", "meta.rating.target", "rated teardown needs a numeric 12-month price target"))
+        if not (r.get("rule") or "").strip():
+            issues.append(("error", "meta.rating.rule", "say which rating rule produced the call (see agents/rating.md)"))
 
     for sl in deck.get("slides", []):
         sid = sl.get("id", "?")
+        for ci, ch in enumerate(sl.get("charts") or []):
+            for fld in ("source", "source_note", "subtitle"):
+                if isinstance(ch.get(fld), str) and SCRIPT_REF.search(ch[fld]):
+                    issues.append(("error", f"{sid}.charts[{ci}].{fld}", f"names a script ('{SCRIPT_REF.search(ch[fld]).group(0)}'); "
+                                   f"metric series get their filing source automatically, put any extra in source_note"))
+        if isinstance(sl.get("notes"), str) and SCRIPT_REF.search(sl["notes"]):
+            issues.append(("warn", f"{sid}.notes", "notes name a script; describe the filing and formula instead"))
         slide_has_refs = bool(sl.get("refs")) or any(r for _, _, r, _ in slide_elements(sl))
         colons = 0
         for field, text, refs, kind in slide_elements(sl):

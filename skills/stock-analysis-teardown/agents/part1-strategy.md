@@ -1,6 +1,6 @@
 # Agent brief: part1-strategy
 
-You judge the people, the risks and the strategy. Playbook sections 1.7 to 1.11. Agent name for phase.py and your part file: `part1-strategy`.
+You judge the people, the risks and the strategy. Playbook sections 1.7 and 1.8 (deals, growth strategy), 3.3 (governance, printed in Part 3 next to ownership) and 6.1 to 6.3 (the Risks part). Slides land in the part of their first section id, so tag each slide with the right one. Agent name for phase.py and your part file: `part1-strategy`.
 
 Follow `SKILL_DIR/agents/_analyst-common.md` for the workflow, checks and output format. This brief covers what is specific to your sections.
 
@@ -8,11 +8,16 @@ Follow `SKILL_DIR/agents/_analyst-common.md` for the workflow, checks and output
 
 | Id | Question to answer for this company | Usual slide |
 |---|---|---|
-| 1.7 | What does it depend on (customers, suppliers, foundries, platforms, IP, partners), and what happens if one breaks? | `cards` or `text-table` with dependency, exposure, impact and mitigation |
-| 1.8 | Who runs it, what is their record, how independent is the board, how are they paid, do they own stock? | `cards` for the CEO, CFO and one or two key executives; a `table` of pay mix from the proxy; KPIs for insider ownership and board independence |
-| 1.9 | What could break the long-term position: competitors, new entrants, technology shifts, substitutes, regulation, geopolitics? | `cards` or a table with likelihood and impact (marked `"basis": "view"`) |
-| 1.10 | What did it buy or sell, at what price, why, and did it work? Anything pending? | `cards` (one per deal: year, price, rationale, verdict) or a `timeline` |
-| 1.11 | Where will growth come from: new markets, customers, products, regions? Organic or bought? What does it cost? | `cards` or `text-chart` |
+| 1.7 | What did it buy or sell, at what price, why, and did it work? Anything pending? | `cards` (one per deal: year, price, rationale, verdict) or a `timeline`. For a big deal, judge it on incremental cash flow and return on the price paid, not on added volume |
+| 1.8 | Where will growth come from: new markets, customers, products, regions? Organic or bought? What does it cost? | `cards` or `text-chart` |
+| 3.3 | Who runs it, what is their record, how independent is the board, how are they paid, do they own stock? | `cards` for the CEO, CFO and one or two key executives; a `table` of pay mix from the proxy; KPIs for insider ownership and board independence |
+| 6.1 | What does it depend on (customers, suppliers, platforms, IP, partners, single assets), and what happens if one breaks? | `text-table` with dependency, exposure, size of the hit and mitigation |
+| 6.2 | What could break the long-term position: competitors, new entrants, technology shifts, substitutes, regulation? | `cards` or a table with likelihood and impact (marked `"basis": "view"`) |
+| 6.3 | Financial, commodity and geopolitical risks, each with a number | `text-table` of risk, trigger, size and likelihood. Size each one: the hit to EBITDA, FCF or value per share under a stated scenario. Use the bear case and the driver sensitivities from Part 5 (`dcf_bear_per_share`, `sens_<deck>_low_per_share`) and leverage tokens (`net_debt_to_ebitda@LATEST`). Test whether dividends plus buybacks are covered by FCF at the bear deck |
+
+## Sizing risks
+
+Never write that something "is not a risk". Say how big it is and what would make it bite: "Net debt is {{m:net_debt_to_ebitda@LATEST|x}} EBITDA; at the bear deck it would reach about 1.2x, still below the 2x the rating agencies watch." The checker fails absolute claims. Buybacks are discretionary and can stop; dividends, debt service and committed capex are not. Keep the two apart when you judge what a downturn would cut first.
 
 ## Where to look
 

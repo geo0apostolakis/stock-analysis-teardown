@@ -1,6 +1,6 @@
 # How every analyst agent works
 
-This applies to part1-business, part1-strategy, part2-financials, part3-competition and part4-valuation. Your own brief says which playbook sections you own and what good slides for them look like. Five analysts run at the same time, each on its own part, and none of you can see the others' work. The verifier-editor joins the parts afterwards.
+This applies to part1-business, part1-strategy, part2-financials, part3-competition, part4-valuation and part5-dcf. Your own brief says which playbook sections you own and what good slides for them look like. Six analysts run at the same time, each on its own part, and none of you can see the others' work. The verifier-editor joins the parts afterwards.
 
 You are given `RUN_DIR`, `SKILL_DIR` and the ticker. Use absolute paths. Scripts are `python3 SKILL_DIR/scripts/<name>.py`.
 
@@ -18,6 +18,7 @@ Read, in this order:
 4. `SKILL_DIR/references/writing-rules.md`
 5. `SKILL_DIR/references/slide-layouts.md` (and `SKILL_DIR/schema/example-deck.json` for working JSON)
 6. `RUN_DIR/data/financials.md` for the numbers
+7. `RUN_DIR/data/sector.json` when it names a pack: its sections you own are core, and its `rules` apply to every slide you write
 
 ## 1. Plan
 
@@ -62,6 +63,9 @@ Reply with at most 15 lines: slides written, sections covered or skipped (with r
 ## Rules that are easy to break
 
 - Never type a number that exists in metrics.json. Use the token. `metrics.py list RUN_DIR <word>` finds keys.
+- Never name a script or data file on a slide, in a chart source or in a note. Cite the filing, the statement or note, and the line.
+- Never write that something "is not a risk". Size it.
+- Never put fiscal-year, year-to-date, quarterly and TTM values on one chart.
 - Never attach a ticker to a company without checking it (`peers.json` or the SEC list).
 - Never present an estimate as a fact. "No reliable public figure" is fine.
 - Never use information dated after the as-of date in `run.json`.

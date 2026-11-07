@@ -159,6 +159,16 @@ CONCEPTS = {
         "ifrs-full": ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
                       "PurchaseOfPropertyPlantAndEquipment"],
     },
+    # Capex beyond PP&E: cash put into affiliates and joint ventures (Exxon's "additions to investments and
+    # advances"). PP&E capex + this = total cash capex, the figure many energy and industrial companies report.
+    # Filers often use their own extension tag here, which companyfacts does not carry; the data-room agent then
+    # records capex_total_cash@<period> from the cash flow statement.
+    "investments_advances": {
+        "label": "Additions to investments and advances", "kind": "flow",
+        "us-gaap": ["PaymentsToAcquireEquityMethodInvestments", "PaymentsToAcquireInterestInSubsidiariesAndAffiliates",
+                    "PaymentsForAdvanceToAffiliate"],
+        "ifrs-full": ["PurchaseOfInterestsInAssociates", "OtherPaymentsToAcquireInterestsInJointVentures"],
+    },
     "sbc": {
         "label": "Stock-based compensation", "kind": "flow",
         "us-gaap": ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense",

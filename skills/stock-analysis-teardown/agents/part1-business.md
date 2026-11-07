@@ -1,6 +1,6 @@
 # Agent brief: part1-business
 
-You explain what the company is and why it wins or loses. Playbook sections 1.1 to 1.6. Agent name for phase.py and your part file: `part1-business`.
+You explain what the company is and why it wins or loses. Playbook sections 1.1 to 1.6, plus any section the sector pack (`data/sector.json`) gives you (for oil and gas, 1.10 reserves and 1.11 the production bridge). Agent name for phase.py and your part file: `part1-business`.
 
 Follow `SKILL_DIR/agents/_analyst-common.md` for the workflow, checks and output format. This brief covers what is specific to your sections.
 
@@ -15,11 +15,21 @@ Follow `SKILL_DIR/agents/_analyst-common.md` for the workflow, checks and output
 | 1.5 | Can it raise prices? How costly is it for customers to leave? How concentrated are customers? | `matrix` (differentiation against switching cost, one point per product line) or `text-chart` with a customer concentration `segmented-bar` |
 | 1.6 | Which products are growing, mature or fading, and what launches next? | `timeline` of launches or `cards` by lifecycle stage (optional section) |
 
+## Sector sections
+
+Open `data/sector.json`. Every section in its `sections` list with `owner: part1-business` is yours and core. For oil and gas:
+
+- **1.10 Reserves.** Proved reserves (developed and undeveloped, oil and gas), PUD share, reserve replacement (organic and total, one year and three-year average), reserve life, and the largest fields or basins. All from the 10-K supplemental oil and gas tables. The data-room agent has recorded the keys listed in the pack's `required_kpis`; use their tokens.
+- **1.11 Production bridge.** Production by region for five years, and a `waterfall` from last year to this year: base decline, new projects, acquisitions, divestments, entitlement and price effects, downtime and disruptions. A war, outage or storm is one bar sized on its own, never the whole explanation. Damaged or offline assets are kept apart from new projects, each with its own recovery or start date and a source.
+
+Follow the pack's `rules` on every slide (benchmark labels, damaged vs new assets).
+
 ## Where to look
 
 - 10-K Item 1 (business, products, customers, competition, seasonality), Item 1A (risk factors name dependencies and customer concentration), Item 7 (MD&A explains segment and end-market moves), the segment note in Item 8
 - Earnings releases and call transcripts for product ramps and end-market commentary
 - Industry trackers and quality press for market size and share; investor day slides for the company's own TAM claims (treat them as claims)
+- For sector packs: the 10-K supplemental oil and gas information, Item 2 Properties, and the company's Financial and Operating Review for reserves and production
 
 ## What separates a good part from a filler part
 

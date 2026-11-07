@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install stock-analysis-teardown as a personal Claude Code skill.
+# Install stock-analysis-teardown (and its rated wrapper, stock-teardown-rating) as personal Claude Code skills.
 # Links the skill folder into ~/.claude/skills so edits to this repo go live,
 # then installs the renderer's single npm dependency (ECharts).
 set -euo pipefail
@@ -13,17 +13,22 @@ command -v node >/dev/null || { echo "Node 22 or newer is required"; exit 1; }
 node_major="$(node -p 'process.versions.node.split(".")[0]')"
 if [ "$node_major" -lt 22 ]; then echo "Node 22 or newer is required (found $(node --version))"; exit 1; fi
 
-mkdir -p "$(dirname "$dest")"
-if [ -L "$dest" ] || [ -e "$dest" ]; then
-  if [ "$(readlink "$dest" 2>/dev/null || true)" = "$src" ]; then
-    echo "Already linked: $dest"
+link() {  # link <source dir> <destination>
+  if [ -L "$2" ] || [ -e "$2" ]; then
+    if [ "$(readlink "$2" 2>/dev/null || true)" = "$1" ]; then
+      echo "Already linked: $2"
+    else
+      echo "Something already exists at $2. Move it away and run this again."; exit 1
+    fi
   else
-    echo "Something already exists at $dest. Move it away and run this again."; exit 1
+    ln -s "$1" "$2"
+    echo "Linked $2 -> $1"
   fi
-else
-  ln -s "$src" "$dest"
-  echo "Linked $dest -> $src"
-fi
+}
+mkdir -p "$(dirname "$dest")"
+link "$src" "$dest"
+# the rated version is a thin wrapper that reuses everything above
+link "$here/skills/stock-teardown-rating" "$(dirname "$dest")/stock-teardown-rating"
 
 npm install --prefix "$src/renderer" --no-audit --no-fund --silent
 echo "Renderer ready."
@@ -40,4 +45,4 @@ if [ -z "${SEC_USER_AGENT:-}" ]; then
   echo "Tip: SEC asks for a contact in requests. Add to your shell profile:"
   echo '  export SEC_USER_AGENT="Your Name you@example.com"'
 fi
-echo "Done. In Claude Code, run: /stock-analysis-teardown MRVL"
+echo "Done. In Claude Code, run: /stock-analysis-teardown MRVL (or /stock-teardown-rating MRVL for a Buy/Hold/Sell call and price target)"

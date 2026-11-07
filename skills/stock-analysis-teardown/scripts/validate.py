@@ -17,6 +17,7 @@ Checks
 Exit code 1 on any error. Prints PASS or FAIL last.
 """
 import argparse
+import json
 import os
 import re
 import sys
@@ -45,7 +46,7 @@ LAYOUT_NEEDS = {
 CHART_KINDS = {"bar", "stacked-bar", "stacked-100", "line", "area", "hbar", "waterfall", "sankey", "scatter",
                "football-field", "maturity-ladder", "price", "segmented-bar"}
 NO_TAKEAWAY = {"cover", "roadmap", "divider", "sources", "disclaimer"}
-TABLE_FROM = {"peers", "financials", "sensitivity", "scenarios"}
+TABLE_FROM = {"peers", "financials", "sensitivity", "scenarios", "driver_sensitivity", "sotp", "wacc_build"}
 
 
 
@@ -115,8 +116,15 @@ def density(sl, sid, lay, err, warn):
         warn(sid, f"{total} words of text; aim for under 120")
 
 
-def coverage_spec():
-    return read_json(os.path.join(HERE, "..", "schema", "coverage.json"))["sections"]
+def coverage_spec(run_dir=None):
+    """Playbook sections, plus the sector pack's own sections and core overrides (data/sector.json)."""
+    spec = read_json(os.path.join(HERE, "..", "schema", "coverage.json"))["sections"]
+    if run_dir:
+        pack = read_json(os.path.join(run_paths(run_dir)["data"], "sector.json"), {}) or {}
+        core = set(pack.get("make_core") or [])
+        spec = [dict(c, core=True) if c["id"] in core else c for c in spec]
+        spec += [dict(x, sector=pack.get("pack")) for x in pack.get("sections") or []]
+    return spec
 
 
 def validate(run_dir, deck_path=None, part=None):
@@ -267,7 +275,7 @@ def validate(run_dir, deck_path=None, part=None):
         warn("sources", f"{len(unused)} sources are never cited: {unused[:12]}{' ...' if len(unused) > 12 else ''}")
 
     # order and size (full deck only)
-    spec = coverage_spec()
+    spec = coverage_spec(run_dir)
     if not part:
         lays = [s.get("layout") for s in slides]
         if not lays or lays[0] != "cover":
@@ -308,6 +316,26 @@ def validate(run_dir, deck_path=None, part=None):
         for c in owned:
             if c["id"] not in covered and c["id"] not in skipped:
                 (err if c["core"] else warn)("coverage", f"{c['id']} {c['title']} is not covered by this part")
+
+    # valuation inputs: every probability needs a reason, and the driver model must be filled in
+    agent_name = (deck.get("agent") or os.path.splitext(os.path.basename(path))[0]) if part else None
+    if not part or agent_name == "part5-dcf":
+        vi = read_json(os.path.join(paths["data"], "valuation_inputs.json"), {}) or {}
+        sc = vi.get("scenarios") or {}
+        for n, x in sc.items():
+            r = (x.get("probability_reason") or "").strip()
+            if not r or r.upper().startswith("TODO"):
+                err("valuation", f"scenario '{n}' has no probability_reason; tie the {x.get('probability')} weight to evidence "
+                                 f"(futures strip, guidance, base rates)")
+        probs = [x.get("probability") for x in sc.values()]
+        if sorted(probs) == [0.25, 0.25, 0.5]:
+            warn("valuation", "probabilities are still the 25/50/25 default; keep them only if the reasons support them")
+        if "TODO" in json.dumps(vi.get("driver") or {}):
+            err("valuation", "driver model still has TODO values in valuation_inputs.json")
+        pack = read_json(os.path.join(paths["data"], "sector.json"), {}) or {}
+        if pack.get("dcf_model") == "driver" and vi.get("model") != "driver":
+            err("valuation", f"the {pack.get('pack')} sector pack needs the driver model (model: driver); "
+                             f"a revenue-growth DCF does not move with the commodity")
 
     # numbers and writing
     issues, _ = check_numbers.check(run_dir, path)

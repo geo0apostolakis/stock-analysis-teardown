@@ -6,7 +6,9 @@ Type a ticker. Get a 30-page equity research deck as a PDF, where every number i
 /stock-analysis-teardown MRVL
 ```
 
-A Claude Code skill. Eight agents split the work the way a small research team would. One gathers the data, five research the company in parallel, one checks every number and writes the verdict, one designs the slides and looks at every page before handing it over.
+A Claude Code skill. Nine agents split the work the way a small research team would. One gathers the data, six research the company in parallel, one checks every number and writes the verdict, one designs the slides and looks at every page before handing it over.
+
+Two commands share one engine. `/stock-analysis-teardown TICKER` gives the view in words. `/stock-teardown-rating TICKER` adds a Buy, Hold or Sell call and a 12-month price target, set by written rules from the DCF and the sum of the parts.
 
 ## What you get
 
@@ -15,39 +17,25 @@ A 16:9 PDF of roughly 30 to 40 slides in a light editorial style, built on a fix
 | Part | What it answers |
 |---|---|
 | Executive summary | The verdict in words, three strengths, three risks, five headline numbers, a business quality score |
-| 1. The business | How it makes money, segments, moat, industry and market size, pricing power, products, dependencies, management and board, threats, M&A, growth strategy, an overall quality scorecard |
-| 2. The numbers | Fourteen financial checks covering growth, mix, margins, operating leverage, earnings quality, cash conversion, working capital, balance sheet, debt, capex, capital allocation, returns on capital, peer benchmarking, takeaways |
-| 3. Competitors and owners | Competitive positioning, institutional holders, insider buying and selling, buybacks, regulatory and brand pressure |
-| 4. What the price assumes | Multiples against peers and history, a reverse DCF, bear, base and bull scenarios, a sensitivity grid, a valuation football field |
-| Thesis | The case in three paragraphs and the signposts that would change the view |
-| Appendix | Five-year financial table and every source, numbered and linked. The source pages close the deck with a one-line not-investment-advice note |
+| 1. The business | How it makes money, segments, moat, industry and market size, pricing power, products, M&A, growth strategy, an overall quality scorecard |
+| 2. The numbers | Five years of revenue, earnings, EBITDA, margins, segment earnings, returns and cash conversion, then the latest year to date against the same months a year earlier, and checks on earnings quality, working capital, debt, capex and capital allocation |
+| 3. Competitors, owners and governance | Competitive positioning, holders, insiders, buybacks, management, board and pay |
+| 4. Relative valuation | Multiples against peers on the same period (pro forma for big deals) and against the company's own history |
+| 5. Intrinsic value | The cost of capital build, a DCF with reasoned scenario weights, sensitivities, a sum of the parts, a reverse DCF and a football field |
+| 6. Risks | Operational, strategic, financial, commodity and geopolitical risks, each sized |
+| 7. Conclusion | Upside and downside, margin of safety, time horizon, dated catalysts, the KPIs that would confirm or reject the view, and the thesis |
+| Appendix | Five-year financial table and every source, numbered and linked |
 
-The verdict is a few words ("Quality at a full price"), never a Buy or Sell rating. Not every section suits every company, so the deck scales with the company. Each skipped section is listed with a reason.
+The plain version gives the verdict in a few words ("Quality at a full price"), never a rating. Not every section suits every company, so the deck scales with the company. Each skipped section is listed with a reason.
 
-## Install
+### Sector packs
 
-You need [Claude Code](https://claude.com/claude-code), Python 3.9 or newer, Node 22 or newer, and Chrome or Chromium.
+The SEC industry code picks a sector pack. A pack adds the sections, KPIs and rules that matter in that industry. The first pack covers oil and gas (integrated majors, producers and refiners):
 
-```bash
-git clone https://github.com/geo0apostolakis/stock-analysis-teardown.git
-cd stock-analysis-teardown
-./install.sh
-```
-
-`install.sh` links the skill into `~/.claude/skills/` and installs the renderer's one npm dependency. You can also install it as a plugin from inside Claude Code.
-
-```
-/plugin marketplace add geo0apostolakis/stock-analysis-teardown
-/plugin install stock-analysis-teardown@stock-analysis-teardown
-```
-
-Then run it in any Claude Code session.
-
-```
-/stock-analysis-teardown AVGO
-/stock-analysis-teardown TSM --peers UMC,INTC,GFS
-/stock-analysis-teardown COST --out ~/research
-```
+- reserves, reserve replacement, reserve life and a production bridge by region
+- lifting cost per barrel, finding and development cost, and breakeven prices
+- segment earnings, capital employed and returns
+- a driver DCF built from volumes, price decks (Brent, gas, refining and chemical margins), unit costs, capex and tax per segment, with a sensitivity for each price and for volume, a reverse DCF on the oil price, and a sum of the parts
 
 ## How it works
 
@@ -55,20 +43,21 @@ Then run it in any Claude Code session.
 flowchart LR
   T([Ticker]) --> R[resolve.py<br/>SEC identity, run folder]
   R --> D[data-room agent<br/>SEC XBRL, filings, Form 4,<br/>prices, peers, fact pack]
-  D --> P1[part1-business<br/>1.1 to 1.6]
-  D --> P2[part1-strategy<br/>1.7 to 1.11]
-  D --> P3[part2-financials<br/>2.1 to 2.14]
-  D --> P4[part3-competition<br/>3.1 to 3.3]
-  D --> P5[part4-valuation<br/>4.1 to 4.4]
-  P1 & P2 & P3 & P4 & P5 --> V[verifier-editor<br/>checks, scorecard,<br/>summary, thesis]
+  D --> P1[part1-business<br/>1.1 to 1.6 + sector]
+  D --> P2[part1-strategy<br/>1.7, 1.8, 3.3, 6.x]
+  D --> P3[part2-financials<br/>2.1 to 2.15 + sector]
+  D --> P4[part3-competition<br/>3.1, 3.2, 3.4]
+  D --> P5[part4-valuation<br/>4.1, 4.2]
+  D --> P6[part5-dcf<br/>5.1 to 5.6]
+  P1 & P2 & P3 & P4 & P5 & P6 --> V[verifier-editor<br/>checks, scorecard,<br/>summary, Part 7]
   V --> G[designer<br/>render, screenshot,<br/>fix, repeat]
   G --> PDF([PDF])
 ```
 
 1. **Resolve.** `resolve.py` turns the ticker into an SEC identity (CIK, legal name, exchange, fiscal year end, 10-K or 20-F filer) and creates a run folder.
-2. **Data room.** One agent runs `collect.py`, which pulls five fiscal years and the last eight quarters of XBRL financials, the latest annual report split by Item, the latest 10-Q, the proxy, recent 8-K press releases, Form 4 insider trades, five years of prices, beta and the 10-year Treasury yield. `metrics.py` computes about 250 metrics across every year and quarter. The agent picks the peers, checks the key numbers against the filing text, records what XBRL cannot give (segments, customer concentration, guidance) and writes a fact pack for everyone else.
-3. **Five analysts in parallel.** Each owns a slice of the playbook. They read the filings on disk first, then research the web with a deep-research method (search on one engine, cross-check on another, primary sources first, every claim cited and dated). Each writes its slides as JSON and must pass `validate.py` before it is done.
-4. **Verifier-editor.** Merges the parts, renumbers and de-duplicates sources, re-checks the claims the thesis depends on against their sources, makes the parts agree, and writes the executive summary, the business quality scorecard, the thesis and the verdict.
+2. **Data room.** One agent runs `collect.py`, which pulls five fiscal years and the last eight quarters of XBRL financials, the latest annual report split by Item, the latest 10-Q, the proxy, recent 8-K press releases, Form 4 insider trades, five years of prices, beta and the 10-year Treasury yield. `metrics.py` computes about 250 metrics across every year and quarter. `sector.py` picks the sector pack from the SEC industry code. The agent picks the peers (put on one period, pro forma for big deals), checks the key numbers against the filing text, records what XBRL cannot give (segments, customer concentration, guidance) and writes a fact pack for everyone else.
+3. **Six analysts in parallel.** Each owns a slice of the playbook. They read the filings on disk first, then research the web with a deep-research method (search on one engine, cross-check on another, primary sources first, every claim cited and dated). Each writes its slides as JSON and must pass `validate.py` before it is done.
+4. **Verifier-editor.** Merges the parts, renumbers and de-duplicates sources, re-checks the claims the thesis depends on against their sources, makes the parts agree, and writes the executive summary, the business quality scorecard, the Part 7 conclusion and the verdict (and the rating in a rated run).
 5. **Designer.** Renders the deck, screenshots every page, reads the layout QA report, fixes layouts and chart choices, and renders again until the QA report is clean.
 
 ### The agents
@@ -76,12 +65,13 @@ flowchart LR
 | Agent | Sections | Reads | Writes |
 |---|---|---|---|
 | data-room | the evidence base | SEC XBRL, 10-K or 20-F, 10-Q, proxy, 8-Ks, Form 4s, prices | `metrics.json`, `peers.json`, `fact-pack.md` |
-| part1-business | 1.1 to 1.6 | Item 1, segment note, transcripts, industry trackers | `parts/part1-business.json` |
-| part1-strategy | 1.7 to 1.11 | proxy, risk factors, deal filings, press | `parts/part1-strategy.json` |
-| part2-financials | 2.1 to 2.14 | `metrics.json`, MD&A, earnings releases | `parts/part2-financials.json` |
-| part3-competition | 3.1 to 3.3 | competitors' filings, holder data, Form 4s | `parts/part3-competition.json` |
-| part4-valuation | 4.1 to 4.4 | multiples, guidance, consensus | `valuation_inputs.json`, `parts/part4-valuation.json` |
-| verifier-editor | 0.1, 1.12, 5.1 | everything | `deck.json` |
+| part1-business | 1.1 to 1.6, sector sections in Part 1 | Item 1, segment note, transcripts, industry trackers, reserve tables | `parts/part1-business.json` |
+| part1-strategy | 1.7, 1.8, 3.3, 6.1 to 6.3 | proxy, risk factors, deal filings, press | `parts/part1-strategy.json` |
+| part2-financials | 2.1 to 2.15, sector sections in Part 2 | `metrics.json`, MD&A, 10-Q, earnings releases | `parts/part2-financials.json` |
+| part3-competition | 3.1, 3.2, 3.4 | competitors' filings, holder data, Form 4s | `parts/part3-competition.json` |
+| part4-valuation | 4.1, 4.2 | peer table, multiples, consensus | `parts/part4-valuation.json` |
+| part5-dcf | 5.1 to 5.6 | valuation inputs, guidance, futures strip | `valuation_inputs.json`, `parts/part5-dcf.json` |
+| verifier-editor | 0.1, 1.9, 7.1 to 7.3 | everything | `deck.json` |
 | designer | layout | `deck.json`, screenshots, QA report | the PDF |
 
 Each agent is a plain Markdown brief in `skills/stock-analysis-teardown/agents/`, run as a general-purpose subagent. You can read exactly what each one is told to do.
@@ -97,6 +87,12 @@ Hand-built research decks go wrong in predictable ways. A peer's ticker gets att
 - **Tickers are checked.** "Name (TICKER)" pairs are matched against the SEC ticker list and the peer table.
 - **Peer sanity.** Identical values across two peers are flagged as a likely copy error. Impossible margins fail the build.
 - **Insiders are the company's own.** Form 4s where the company itself is the owner of some other company's stock are left out, so a stake sale in a bottler or a supplier does not show up as insider selling.
+- **One definition per number.** Free cash flow comes in three named versions (operating cash flow minus PP&E capex, after total cash capex, and the company's own figure), and every label says which. Revenue is the sales line when the company reports "total revenues and other income". Companies with no operating income line get EBIT, with the formula on the page.
+- **Sources a reader can check.** Every chart built from the data prints the filings, statement lines and formula behind it. No page ever cites a script.
+- **Like with like.** Peers on one period and pro forma for big deals. ROE against the cost of equity, ROIC against the WACC. FCFF at the WACC with a full bridge to equity, FCFE at the cost of equity.
+- **No mixed periods.** A chart that puts fiscal years, year to date, quarters and TTM on one axis fails the build.
+- **No hand-waved risk.** Absolute claims ("leverage is not a risk") fail the build; each risk is sized.
+- **Reasoned scenarios.** Each scenario weight needs a stated reason, and a commodity producer needs the driver model, not a revenue-growth DCF.
 - **Coverage is checked.** `validate.py` fails a deck that leaves a core section of the playbook uncovered, and needs a reason for every optional one that is skipped.
 
 ## Design
@@ -152,7 +148,7 @@ python3 $S/prepare.py $RUN && node $S/../renderer/render.mjs $RUN
 
 ## Time and cost
 
-A full run takes roughly 30 to 60 minutes and uses a lot of tokens, because five agents research the web at the same time and each reads long filings. The data layer alone takes under a minute and costs nothing. Rendering takes a few seconds.
+A full run takes roughly 30 to 60 minutes and uses a lot of tokens, because six agents research the web at the same time and each reads long filings. The data layer alone takes under a minute and costs nothing. Rendering takes a few seconds.
 
 ## Limitations
 
@@ -165,7 +161,7 @@ A full run takes roughly 30 to 60 minutes and uses a lot of tokens, because five
 
 ## Not investment advice
 
-The decks this skill produces are research for education and discussion. They are not investment advice and not a recommendation to buy or sell any security. Check the sources and do your own work before you invest.
+The decks this skill produces are research for education and discussion. They are not investment advice and not a recommendation to buy or sell any security. Check the sources and do your own work before you invest. The rated version's call and target are the output of stated rules applied to stated assumptions, not advice to you.
 
 ## License
 

@@ -24,7 +24,8 @@ Conventions. Money is in millions of the reporting currency. Percentages are sto
 
 | Series | Formula |
 |---|---|
-| revenue | Largest value across the revenue tags (Revenues, RevenueFromContractWithCustomer..., SalesRevenueNet, IFRS Revenue) |
+| revenue | Largest value across the revenue tags (Revenues, RevenueFromContractWithCustomer..., SalesRevenueNet, IFRS Revenue). When `revenue_sales@<FY>` is recorded for every display year ("Sales and other operating revenue" from the income statement), that is used instead and `meta.revenue_basis` is `sales` |
+| revenue_total | The XBRL revenue line when `revenue_sales` replaces it (often "Total revenues and other income") |
 | gross_profit | Reported; if the company does not report it, revenue minus cost of revenue |
 | gross_margin | gross_profit / revenue |
 | rnd, sga | Reported R&D and SG&A (SG&A = selling and marketing + G&A when reported apart) |
@@ -32,6 +33,7 @@ Conventions. Money is in millions of the reporting currency. Percentages are sto
 | total_opex | gross_profit minus operating_income (everything between the two lines) |
 | other_opex | total_opex minus core_opex (amortization, restructuring, other) |
 | opex_pct, rnd_pct, sga_pct | each divided by revenue |
+| operating_income | Reported; if the company reports no operating income line (energy majors, banks, insurers), EBIT = income before taxes + interest expense, and the formula says so |
 | operating_margin | operating_income / revenue |
 | incremental_operating_margin | change in operating income / change in revenue, year on year |
 | normalized_operating_income | operating_income + amortization of acquired intangibles + restructuring + goodwill impairment. Only charges the filer tags on their own count. Charges booked inside cost of revenue (inventory write-downs, product claims, impairments of capitalized software) usually are not, so a year with large ones reads too low. Check the non-GAAP reconciliation in the earnings release and record a cleaner series with `metrics.py add` (for example `underlying_operating_margin@FY2025` = non-GAAP operating income minus SBC, over revenue) when it matters |
@@ -50,8 +52,14 @@ Conventions. Money is in millions of the reporting currency. Percentages are sto
 | Series | Formula |
 |---|---|
 | cfo | Net cash from operating activities |
-| capex | Purchases of property and equipment (positive number) |
-| fcf | cfo minus capex |
+| capex | Additions to property, plant and equipment (positive number) |
+| investments_advances | Additions to investments and advances (equity affiliates, joint ventures) |
+| capex_total_cash | capex + investments_advances, or `capex_total_cash@<period>` recorded from the cash flow statement |
+| fcf | cfo minus capex (PP&E only). Every label says so |
+| fcf_total_capex, fcf_total_capex_margin | cfo minus capex_total_cash, and that over revenue |
+| fcf_company_reported | the company's own FCF figure, recorded with `metrics.py add` and its definition |
+| dividend_cover_fcf | fcf / dividends paid |
+| shareholder_returns_pct_fcf_total_capex | (buybacks + dividends) / fcf_total_capex |
 | fcf_margin | fcf / revenue |
 | fcf_conversion | fcf / net_income (only when net income is positive) |
 | cfo_to_net_income | cfo / net_income (only when net income is positive) |
@@ -96,7 +104,7 @@ Days measures use year-end balances, not averages, so they match how most filing
 | roe | net_income / average equity |
 | roa | net_income / average total assets |
 
-Compare ROIC with `wacc` from the valuation. A company earning below its cost of capital is shrinking value even while it grows.
+Compare ROIC with `wacc` (`roic_spread@<FY>`) and ROE with `cost_of_equity` (`roe_spread@<FY>`), both from the valuation. Never across. A company earning below its cost of capital is shrinking value even while it grows.
 
 ## Market and valuation
 
@@ -107,7 +115,10 @@ Compare ROIC with `wacc` from the valuation. A company earning below its cost of
 | enterprise_value | market cap (in reporting currency) + total_debt@LATEST minus cash_and_investments@LATEST |
 | pe_ttm | market cap / net_income@TTM |
 | ev_ebitda_ttm, ev_sales_ttm | enterprise value / ebitda@TTM, / revenue@TTM |
-| p_fcf_ttm, fcf_yield_ttm | market cap / fcf@TTM, and its inverse |
+| p_fcf_ttm, fcf_yield_ttm | market cap / fcf@TTM (CFO minus PP&E capex), and its inverse |
+| p_fcf_total_capex_ttm, fcf_yield_total_capex_ttm | the same on FCF after total cash capex |
+| fcf_yield_company_reported_ttm | company-reported FCF@TTM / market cap |
+| p_cfo_ttm, ev_cfo_ttm | market cap and EV over operating cash flow, TTM |
 | p_b | market cap / equity@LATEST |
 | *_hist (series) | the same multiple at each fiscal year end, using that day's price and that year's numbers |
 | beta | weekly returns against SPY over up to five years; `beta_adjusted` = 0.67 x beta + 0.33; `beta_used` is the beta in the cost of equity (the adjusted beta unless `valuation_inputs.json` overrides it) |
@@ -119,7 +130,14 @@ Compare ROIC with `wacc` from the valuation. A company earning below its cost of
 
 | Key | Meaning |
 |---|---|
-| wacc | cost of equity (risk-free + adjusted beta x ERP) and after-tax cost of debt, weighted by market cap and debt |
+| wacc | cost of equity (risk-free + adjusted beta x ERP) and after-tax cost of debt, weighted by market cap and debt. `valuation.json` `wacc_build` holds every input with its reason (the `wacc_build` table) |
+| cost_of_equity, discount_rate | CAPM cost of equity; the rate the DCF used (WACC for FCFF, cost of equity for FCFE) |
+| roe_spread@FY, roic_spread@FY | ROE minus cost of equity; ROIC minus WACC (percentage points) |
+| bridge_minority_interest, bridge_other_claims | claims subtracted from EV on top of net debt |
+| sotp_per_share, sotp_upside, sotp_<segment>_value | sum of the parts (driver model) |
+| sens_<deck>_low/high_per_share, sens_volume_minus10/plus10_per_share | base value with one input moved |
+| reverse_deck_y1, reverse_deck_scale | the year-1 price (and multiple of the base deck) that today's EV implies |
+| dcf_<case>_probability | the scenario weight; its reason is in `valuation.json` |
 | dcf_<case>_per_share, dcf_<case>_upside | value per share in the bear, base and bull case, and the gap to the price |
 | dcf_weighted_per_share | probability-weighted value |
 | reverse_dcf_owner_fcf_cagr | the 10-year owner FCF growth rate that makes the DCF equal today's price |
@@ -127,7 +145,13 @@ Compare ROIC with `wacc` from the valuation. A company earning below its cost of
 
 ## Peer columns (from `peers.py`)
 
-`market_cap_usd`, `revenue_ttm`, `revenue_growth` (TTM against the prior TTM), `revenue_cagr`, `gross_margin`, `operating_margin`, `net_margin`, `fcf_margin`, `roic`, `net_debt_to_ebitda`, `pe_ttm`, `ev_ebitda_ttm`, `ev_sales_ttm`, `p_fcf_ttm`, `fcf_yield`, `sbc_pct_revenue`. SEC filers are computed with the same code as the company. Peers that do not file with the SEC are entered by hand with `peers.py manual`, each value with a source.
+Every row is on one period, `peers.json["basis"]`: TTM when everyone's trailing period ends within 45 days, otherwise the latest common fiscal year, with multiples as today's value over that year. The company's own row on that basis is `peer_subject.<column>`. Rows made pro forma with `peers.py proforma` say so in `pro_forma`.
+
+`market_cap_usd`, `revenue_ttm`, `p_cfo`, `revenue_growth` (TTM against the prior TTM), `revenue_cagr`, `gross_margin`, `operating_margin`, `net_margin`, `fcf_margin`, `roic`, `net_debt_to_ebitda`, `pe_ttm`, `ev_ebitda_ttm`, `ev_sales_ttm`, `p_fcf_ttm`, `fcf_yield`, `sbc_pct_revenue`. SEC filers are computed with the same code as the company. Peers that do not file with the SEC are entered by hand with `peers.py manual`, each value with a source.
+
+## Where each number comes from
+
+`metrics.json["provenance"]` holds, for every series, the filing span (Form 10-K FY2021 to FY2025), the statement lines and XBRL tags behind it, and the formula in words. `prepare.py` prints it as the source line under any chart built from metric series, so a reader can check each figure against the filing. Agents never type a source on such a chart; extra context goes in `source_note`.
 
 ## Numbers the code cannot compute
 

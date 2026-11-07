@@ -25,12 +25,14 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _common import currency_symbol, locked, log, parse_date, read_json, run_paths, today, update_run, write_json, write_text  # noqa: E402
 from numfmt import fmt  # noqa: E402
+from provenance import DERIVED as DERIVED_KEYS, STATEMENT_OF, describe, filing_span  # noqa: E402
 
 STATUTORY_TAX = 0.21
 
 SERIES_DEFS = {
     # key: (label, unit)
     "revenue": ("Revenue", "money_m"), "revenue_growth": ("Revenue growth", "pct"),
+    "revenue_total": ("Total revenues and other income (as reported)", "money_m"),
     "cost_of_revenue": ("Cost of revenue", "money_m"),
     "gross_profit": ("Gross profit", "money_m"), "gross_margin": ("Gross margin", "pct"),
     "gross_profit_growth": ("Gross profit growth", "pct"),
@@ -64,10 +66,16 @@ SERIES_DEFS = {
     "dividends_per_share": ("Dividends declared per share", "ps"),
     "sbc": ("Stock-based compensation", "money_m"), "sbc_pct_revenue": ("SBC as % of revenue", "pct"),
     "sbc_pct_cfo": ("SBC as % of operating cash flow", "pct"),
-    "cfo": ("Operating cash flow", "money_m"), "capex": ("Capital expenditure", "money_m"),
+    "cfo": ("Operating cash flow", "money_m"), "capex": ("Additions to PP&E (capex)", "money_m"),
+    "investments_advances": ("Additions to investments and advances", "money_m"),
+    "capex_total_cash": ("Total cash capex (PP&E + investments and advances)", "money_m"),
+    "fcf_total_capex": ("FCF after total cash capex", "money_m"),
+    "fcf_total_capex_margin": ("FCF after total cash capex / revenue", "pct"),
+    "shareholder_returns_pct_fcf_total_capex": ("Buybacks + dividends as % of FCF after total cash capex", "pct"),
+    "dividend_cover_fcf": ("FCF / dividends paid", "x"),
     "capex_pct_revenue": ("Capex as % of revenue", "pct"), "capex_to_depreciation": ("Capex / depreciation", "x"),
     "dna_pct_revenue": ("D&A as % of revenue", "pct"),
-    "fcf": ("Free cash flow", "money_m"), "fcf_margin": ("FCF margin", "pct"), "fcf_growth": ("FCF growth", "pct"),
+    "fcf": ("Free cash flow (CFO minus PP&E additions)", "money_m"), "fcf_margin": ("FCF margin", "pct"), "fcf_growth": ("FCF growth", "pct"),
     "fcf_conversion": ("FCF / net income", "x"), "cfo_to_net_income": ("Operating cash flow / net income", "x"),
     "fcf_less_sbc": ("FCF minus SBC", "money_m"), "fcf_less_sbc_margin": ("FCF minus SBC margin", "pct"),
     "fcf_per_share": ("FCF per diluted share", "ps"),
@@ -203,10 +211,32 @@ def compute(run_dir, dest=None, years=5, adr_ratio=None):
 
     S = {k: {} for k in SERIES_DEFS}
     formulas = {}
+    extra = read_json(os.path.join(dest, "extra_metrics.json"), {}) or {}
+    xv = lambda k: (extra.get(k) or {}).get("v")  # noqa: E731
+    # Revenue basis. XBRL "Revenues" is sometimes "Total revenues and other income" (Exxon: sales plus equity
+    # income and other income). When the data-room agent records revenue_sales@<FY> for every year it is used for
+    # revenue and every margin, and the XBRL figure is kept as revenue_total. Partial overrides are ignored so a
+    # chart never mixes the two definitions.
+    rev_tags = {v.get("tag") for v in (items.get("revenue") or {}).get("values", {}).values()}
+    sales_years = [p for p in periods if xv(f"revenue_sales@{p}") is not None]
+    disp_years = periods[-years:]
+    revenue_basis = "xbrl"
+    if sales_years and all(p in sales_years for p in disp_years):
+        revenue_basis = "sales"
+        formulas["revenue"] = "Sales and other operating revenue from the income statement (recorded as revenue_sales); total revenues kept as revenue_total"
+    elif sales_years:
+        notes.append(f"revenue_sales recorded for {sales_years} only; needs every year {disp_years[0]} to {disp_years[-1]} "
+                     f"before it replaces the XBRL revenue line")
+    elif "Revenues" in rev_tags:
+        notes.append("Revenue uses the XBRL Revenues tag. Check the 10-K income statement: if its top line is 'Total revenues "
+                     "and other income', record revenue_sales@<FY> for each year with metrics.py add")
     for i, p in enumerate(periods):
         prev = periods[i - 1] if i > 0 else None
         g = lambda k, per=p: raw(k, per) if per else None  # noqa: E731
         rev, cogs = g("revenue"), g("cost_of_revenue")
+        rev_total = rev
+        if revenue_basis == "sales" and xv(f"revenue_sales@{p}") is not None:
+            rev = xv(f"revenue_sales@{p}")
         gp = g("gross_profit")
         if gp is None and rev is not None and cogs is not None:
             gp = rev - cogs
@@ -218,6 +248,12 @@ def compute(run_dir, dest=None, years=5, adr_ratio=None):
         if sga is None and g("selling_marketing") is not None and g("general_admin") is not None:
             sga = g("selling_marketing") + g("general_admin")
         op = g("operating_income")
+        if op is None and g("pretax_income") is not None:
+            # Oil majors, banks and insurers do not report an operating income line. EBIT = pre-tax income +
+            # interest expense keeps margins, EBITDA, coverage and ROIC computable, and the formula says so.
+            op = g("pretax_income") + (g("interest_expense") or 0.0)
+            formulas["operating_income"] = ("EBIT = income before taxes + interest expense (the company reports no "
+                                             "operating income line; includes equity-affiliate income)")
         amort, restr, gwi = g("amort_intangibles"), g("restructuring"), g("goodwill_impairment")
         dep = g("depreciation")
         # D&A: a company's total D&A tag sometimes leaves out acquired-intangible amortization
@@ -247,6 +283,8 @@ def compute(run_dir, dest=None, years=5, adr_ratio=None):
                 S[k][p] = v
 
         put("revenue", rev); put("cost_of_revenue", cogs); put("gross_profit", gp)
+        if revenue_basis == "sales":
+            put("revenue_total", rev_total)
         put("gross_margin", safe_div(gp, rev))
         put("rnd", rnd); put("rnd_pct", safe_div(rnd, rev))
         put("sga", sga); put("sga_pct", safe_div(sga, rev))
@@ -285,11 +323,22 @@ def compute(run_dir, dest=None, years=5, adr_ratio=None):
         put("fcf_less_sbc", fcf - sbc if fcf is not None and sbc is not None else None)
         put("fcf_less_sbc_margin", safe_div(fcf - sbc, rev) if fcf is not None and sbc is not None else None)
         put("fcf_per_share", safe_div(fcf, shares_d))
+        inv_adv = g("investments_advances")
+        put("investments_advances", inv_adv)
+        ctc = xv(f"capex_total_cash@{p}")
+        if ctc is None and capex is not None and inv_adv is not None:
+            ctc = capex + inv_adv
+        put("capex_total_cash", ctc)
+        fcf_t = cfo - ctc if cfo is not None and ctc is not None else None
+        put("fcf_total_capex", fcf_t); put("fcf_total_capex_margin", safe_div(fcf_t, rev))
+        dvp = g("dividends_paid")
+        put("dividend_cover_fcf", safe_div(fcf, dvp) if dvp else None)
         for k in ("acquisitions", "divestiture_proceeds", "buybacks", "dividends_paid", "debt_issued", "debt_repaid"):
             put(k, g(k))
         sr = (g("buybacks") or 0) + (g("dividends_paid") or 0)
         put("shareholder_returns", sr)
         put("shareholder_returns_pct_fcf", safe_div(sr, fcf) if fcf and fcf > 0 else None)
+        put("shareholder_returns_pct_fcf_total_capex", safe_div(sr, fcf_t) if fcf_t and fcf_t > 0 else None)
         put("cash", cash); put("short_term_investments", sti)
         cash_inv = (cash or 0) + (sti or 0) if cash is not None else None
         put("cash_and_investments", cash_inv)
@@ -355,11 +404,23 @@ def compute(run_dir, dest=None, years=5, adr_ratio=None):
         shares_now = S["shares_diluted"].get(periods[-1])
     ttm_items = st.get("ttm", {}).get("items", {})
     ttm = {k: v / 1e6 for k, v in ttm_items.items()}
+    if "operating_income" not in ttm and "pretax_income" in ttm and "operating_income" in formulas:
+        ttm["operating_income"] = ttm["pretax_income"] + ttm.get("interest_expense", 0.0)
     if "depreciation" in ttm:
         ttm["dna"] = max(ttm.get("dna", 0.0), ttm["depreciation"] + ttm.get("amort_intangibles", 0.0))
     if "gross_profit" not in ttm and "revenue" in ttm and "cost_of_revenue" in ttm:
         ttm["gross_profit"] = ttm["revenue"] - ttm["cost_of_revenue"]
+    if revenue_basis == "sales" and xv("revenue_sales@TTM") is not None:
+        ttm["revenue_total"] = ttm.get("revenue")
+        ttm["revenue"] = xv("revenue_sales@TTM")
+    elif revenue_basis == "sales":
+        notes.append("revenue_sales@TTM not recorded, so TTM revenue and EV/Sales use total revenues")
     ttm_fcf = ttm["cfo"] - ttm["capex"] if "cfo" in ttm and "capex" in ttm else None
+    ttm_ctc = xv("capex_total_cash@TTM")
+    if ttm_ctc is None and "capex" in ttm and "investments_advances" in ttm:
+        ttm_ctc = ttm["capex"] + ttm["investments_advances"]
+    ttm_fcf_t = ttm["cfo"] - ttm_ctc if "cfo" in ttm and ttm_ctc is not None else None
+    ttm_fcf_rep = xv("fcf_company_reported@TTM")
     ttm_ebitda = ttm["operating_income"] + ttm["dna"] if "operating_income" in ttm and "dna" in ttm else None
 
     V = {}
@@ -405,7 +466,11 @@ def compute(run_dir, dest=None, years=5, adr_ratio=None):
                    ("dna", "D&A"), ("rnd", "R&D"), ("sga", "SG&A")):
         if k in ttm:
             val(f"{k}@TTM", ttm[k], "money_m", f"{lbl}, trailing twelve months to {st['ttm'].get('as_of')}")
-    val("fcf@TTM", ttm_fcf, "money_m", "Free cash flow, trailing twelve months", "cfo - capex")
+    val("fcf@TTM", ttm_fcf, "money_m", "Free cash flow (CFO minus PP&E additions), trailing twelve months", "cfo - capex")
+    val("capex_total_cash@TTM", ttm_ctc, "money_m", "Total cash capex (PP&E + investments and advances), TTM")
+    val("fcf_total_capex@TTM", ttm_fcf_t, "money_m", "FCF after total cash capex, TTM", "cfo - total cash capex")
+    if ttm.get("revenue_total") is not None:
+        val("revenue_total@TTM", ttm["revenue_total"], "money_m", "Total revenues and other income, TTM")
     val("ebitda@TTM", ttm_ebitda, "money_m", "EBITDA, trailing twelve months", "operating income + D&A")
     if "revenue" in ttm:
         val("gross_margin@TTM", safe_div(ttm.get("gross_profit"), ttm["revenue"]), "pct", "Gross margin, TTM")
@@ -474,8 +539,16 @@ def compute(run_dir, dest=None, years=5, adr_ratio=None):
         val("pe_ttm", safe_div(mcap, ttm.get("net_income")) if ttm.get("net_income", 0) > 0 else None, "x", "P/E, TTM")
         val("ev_ebitda_ttm", safe_div(ev, ttm_ebitda) if ttm_ebitda and ttm_ebitda > 0 else None, "x", "EV/EBITDA, TTM")
         val("ev_sales_ttm", safe_div(ev, ttm.get("revenue")), "x", "EV/Sales, TTM")
-        val("p_fcf_ttm", safe_div(mcap, ttm_fcf) if ttm_fcf and ttm_fcf > 0 else None, "x", "Price/FCF, TTM")
-        val("fcf_yield_ttm", safe_div(ttm_fcf, mcap), "pct", "FCF yield, TTM")
+        val("p_fcf_ttm", safe_div(mcap, ttm_fcf) if ttm_fcf and ttm_fcf > 0 else None, "x",
+            "Price/FCF, TTM (FCF = CFO minus PP&E additions)")
+        val("fcf_yield_ttm", safe_div(ttm_fcf, mcap), "pct", "FCF yield, TTM (FCF = CFO minus PP&E additions)")
+        val("p_fcf_total_capex_ttm", safe_div(mcap, ttm_fcf_t) if ttm_fcf_t and ttm_fcf_t > 0 else None, "x",
+            "Price/FCF after total cash capex, TTM")
+        val("fcf_yield_total_capex_ttm", safe_div(ttm_fcf_t, mcap), "pct", "FCF yield after total cash capex, TTM")
+        val("fcf_yield_company_reported_ttm", safe_div(ttm_fcf_rep, mcap), "pct",
+            "FCF yield on company-reported free cash flow, TTM")
+        val("p_cfo_ttm", safe_div(mcap, ttm.get("cfo")) if ttm.get("cfo", 0) > 0 else None, "x", "Price/operating cash flow, TTM")
+        val("ev_cfo_ttm", safe_div(ev, ttm.get("cfo")) if ttm.get("cfo", 0) > 0 else None, "x", "EV/operating cash flow, TTM")
         val("p_b", safe_div(mcap, eq_l) if eq_l and eq_l > 0 else None, "x", "Price/book")
         val("p_s_ttm", safe_div(mcap, ttm.get("revenue")), "x", "Price/sales, TTM")
         val("dividend_yield", safe_div(mk.get("trailing_dividends_12m"), price), "pct", "Dividend yield, trailing 12 months")
@@ -526,7 +599,6 @@ def compute(run_dir, dest=None, years=5, adr_ratio=None):
             V[f"{k}@{p}"] = {"v": v, "unit": unit, "label": f"{label}, {p}"}
 
     # merge agent-recorded values
-    extra = read_json(os.path.join(dest, "extra_metrics.json"), {}) or {}
     for k, e in extra.items():
         V[k] = {**e, "src": "agent"}
 
@@ -539,6 +611,41 @@ def compute(run_dir, dest=None, years=5, adr_ratio=None):
     if mc_v and px_ccy == "USD" and mc_v > 6e6:
         sanity_warn.append(f"Market cap comes out at ${mc_v / 1e6:.1f}T, above any listed company. Check the ADS ratio "
                            f"and the share count.")
+    # provenance: for each series, its statement lines, XBRL tags, the filings behind each year and the formula
+    labels = {k: it.get("label", k) for k, it in items.items()}
+    forms_by_period = {}
+    for it in items.values():
+        for per, v in it["values"].items():
+            if v.get("form") and per not in forms_by_period:
+                forms_by_period[per] = v["form"].replace("/A", "")
+    prov = {}
+    for k in S:
+        if not S[k]:
+            continue
+        formula, ins = describe(k, labels)
+        if k in formulas and k not in DERIVED_KEYS:
+            formula = formulas[k]
+            ins = ins + (["pretax_income", "interest_expense"] if k == "operating_income" else [])
+        if k == "revenue" and revenue_basis == "sales":
+            formula = "Sales and other operating revenue, read from the income statement of each 10-K"
+        parts = []
+        for ik in ins:
+            if ik not in items:
+                continue
+            tags = sorted({v.get("tag") for v in items[ik]["values"].values() if v.get("tag")})
+            parts.append({"item": ik, "label": labels.get(ik, ik), "statement": STATEMENT_OF.get(ik), "tags": tags})
+        stm = sorted({x["statement"] for x in parts if x["statement"]})
+        span = filing_span(forms_by_period, [p for p in disp if p in S[k]])
+        text = span or "SEC filings"
+        if stm:
+            text += ", " + " and ".join(stm) + " (" + ", ".join(x["label"].lower() for x in parts) + ")"
+        if formula:
+            lead = formula if formula[1:2].isupper() else formula[0].lower() + formula[1:]
+            text += f". {SERIES_DEFS[k][0]} = {lead}"
+        prov[k] = {"formula": formula, "inputs": parts, "filings": span, "text": text + "."}
+    for k, e in extra.items():
+        if e.get("source"):
+            prov.setdefault(k.split("@")[0], {"text": e["source"], "inputs": [], "formula": None, "filings": None})
     meta = {
         "ticker": st["meta"].get("ticker"), "name": st["meta"].get("name"), "currency": rep_ccy,
         "currency_symbol": currency_symbol(rep_ccy), "price_currency": px_ccy, "price_currency_symbol": currency_symbol(px_ccy),
@@ -550,6 +657,10 @@ def compute(run_dir, dest=None, years=5, adr_ratio=None):
         "debt_maturities": {k: v["v"] / 1e6 for k, v in ((st.get("debt_maturities") or {}).get("items") or {}).items()},
         "debt_maturities_as_of": (st.get("debt_maturities") or {}).get("as_of"),
         "warnings": st.get("warnings", []) + adr_warn + sanity_warn,
+        "revenue_basis": revenue_basis,
+        "fcf_definitions": {"fcf": "operating cash flow minus additions to PP&E",
+                            "fcf_total_capex": "operating cash flow minus total cash capex (PP&E + investments and advances)",
+                            "fcf_company_reported": "the company's own free cash flow figure (recorded from its release)"},
         "adr_evidence": adr.get("evidence") if adr.get("status") == "found" else None,
     }
     out = {"meta": meta,
@@ -557,7 +668,7 @@ def compute(run_dir, dest=None, years=5, adr_ratio=None):
            "quarterly": {k: {p: v["v"] / 1e6 for p, v in it["values"].items()} for k, it in st.get("quarterly", {}).get("items", {}).items()
                          if k in ("revenue", "gross_profit", "operating_income", "net_income", "cfo", "capex")},
            "quarter_periods": [p["label"] for p in st.get("quarterly", {}).get("periods", [])],
-           "values": V, "formulas": formulas, "notes": sorted(set(notes))}
+           "values": V, "formulas": formulas, "provenance": prov, "notes": sorted(set(notes))}
     write_json(os.path.join(dest, "metrics.json"), out)
     write_text(os.path.join(dest, "financials.md"), financials_md(out))
     if is_main:

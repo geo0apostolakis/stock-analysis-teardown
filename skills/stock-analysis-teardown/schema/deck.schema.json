@@ -360,7 +360,7 @@
       "properties": {
         "from": {
           "type": "string",
-          "description": "peers, financials, sensitivity, scenarios"
+          "description": "peers, financials, sensitivity, scenarios, driver_sensitivity, sotp, wacc_build"
         },
         "columns": {
           "type": "array",
@@ -422,6 +422,9 @@
             "part2",
             "part3",
             "part4",
+            "part5",
+            "part6",
+            "part7",
             "thesis",
             "appendix"
           ]

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Combine the five analysts' parts into one draft deck for the verifier-editor.
+"""Combine the six analysts' parts into one draft deck for the verifier-editor.
 
 usage: merge_parts.py RUN_DIR
 
 Reads parts/part1-business.json, part1-strategy.json, part2-financials.json, part3-competition.json,
-part4-valuation.json. Each part looks like
+part4-valuation.json, part5-dcf.json. Each part looks like
   {"agent": "...", "sources": [{"id": "S1", ...}], "slides": [...],
    "coverage_skipped": [{"id": "2.7", "reason": "..."}],
    "findings": ["..."], "red_flags": ["..."], "open_questions": ["..."]}
@@ -13,7 +13,8 @@ with source ids local to the part. This script
     first use, rewriting every ref
   * makes slide ids unique
   * wraps the parts in the deck skeleton: cover, roadmap, executive summary, a divider per part,
-    the 1.12 scorecard after Part 1, the thesis, the financial summary table, sources (the deck ends there).
+    the 1.9 scorecard after Part 1, the Part 7 conclusion slides (7.1 to 7.3), the financial summary table,
+    sources (the deck ends there). Slides go to the part of their first section id, not the agent that wrote them.
     Slides the editor must write are marked "draft": true
   * writes deck.draft.json and build/findings.md (every part's findings, red flags, open questions)
 """
@@ -26,13 +27,37 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _common import read_json, run_paths, write_json, write_text  # noqa: E402
 
-ORDER = ["part1-business", "part1-strategy", "part2-financials", "part3-competition", "part4-valuation"]
-DIVIDERS = {
-    "part1-business": ("p1", "part1", "Part 1", "The business", "What the company sells, to whom, and what protects it."),
-    "part2-financials": ("p2", "part2", "Part 2", "The numbers", "Growth, margins, cash, the balance sheet and returns on capital."),
-    "part3-competition": ("p3", "part3", "Part 3", "Competitors and owners", "Who it fights, who owns it, and what insiders do."),
-    "part4-valuation": ("p4", "part4", "Part 4", "What the price assumes", "Multiples, a reverse DCF and three scenarios."),
-}
+ORDER = ["part1-business", "part1-strategy", "part2-financials", "part3-competition", "part4-valuation", "part5-dcf"]
+# Slides are placed by the part of their first section id (1.x -> Part 1, 6.x -> Part 6), not by the agent
+# that wrote them: part1-strategy writes governance (3.3) and the risk sections (6.x).
+PARTS = [
+    ("part1", "p1", "Part 1", "The business", "What the company sells, to whom, and what protects it."),
+    ("part2", "p2", "Part 2", "The numbers", "Five years of growth, margins, cash and returns, and the latest year to date."),
+    ("part3", "p3", "Part 3", "Competitors, owners and governance", "Who it fights, who owns it, who runs it and how they are paid."),
+    ("part4", "p4", "Part 4", "Relative valuation", "Multiples against peers on the same period and against its own history."),
+    ("part5", "p5", "Part 5", "Intrinsic value", "Cost of capital, the DCF, its sensitivities, the sum of the parts and what the price assumes."),
+    ("part6", "p6", "Part 6", "Risks", "What could go wrong, how likely, and how much it would cost."),
+    ("part7", "p7", "Part 7", "Investment conclusion", "Upside, downside, margin of safety, catalysts and what to watch."),
+]
+AGENT_PART = {"part1-business": "part1", "part1-strategy": "part1", "part2-financials": "part2",
+              "part3-competition": "part3", "part4-valuation": "part4", "part5-dcf": "part5"}
+
+
+def section_key(sec):
+    try:
+        a, b = str(sec).split(".")
+        return (int(a), int(b))
+    except ValueError:
+        return (99, 0)
+
+
+def part_of(sl, agent):
+    secs = sl.get("sections") or []
+    if secs:
+        n = section_key(secs[0])[0]
+        if 1 <= n <= 7:
+            return f"part{n}"
+    return AGENT_PART.get(agent, "part1")
 
 
 def norm_url(u):
@@ -114,16 +139,33 @@ def main():
     S.append({"id": "roadmap", "part": "summary", "layout": "roadmap", "kicker": "Contents", "title": "", "draft": True})
     S.append({"id": "exec", "part": "summary", "layout": "exec-summary", "sections": ["0.1"], "kicker": "Executive summary",
               "title": "", "kpis": [], "strengths": [], "risks": [], "takeaway": "", "draft": True})
+    rating = bool(run.get("rating"))
+    by_part = {p[0]: [] for p in PARTS}
     for name in ORDER:
-        if name in DIVIDERS:
-            did, part, kicker, title, lead = DIVIDERS[name]
-            S.append({"id": did, "part": part, "layout": "divider", "kicker": kicker, "title": title, "lead": lead})
-        S.extend(body.get(name, []))
-        if name == "part1-strategy":
-            S.append({"id": "scorecard", "part": "part1", "layout": "scorecard", "sections": ["1.12"],
+        for i, sl in enumerate(body.get(name, [])):
+            prt = part_of(sl, name)
+            sl["part"] = prt
+            by_part[prt].append((section_key((sl.get("sections") or ["99.0"])[0]), ORDER.index(name), i, sl))
+    for prt, did, kicker, title, lead in PARTS:
+        S.append({"id": did, "part": prt, "layout": "divider", "kicker": kicker, "title": title, "lead": lead})
+        S.extend(sl for *_, sl in sorted(by_part[prt], key=lambda x: x[:3]))
+        if prt == "part1":
+            S.append({"id": "scorecard", "part": "part1", "layout": "scorecard", "sections": ["1.9"],
                       "kicker": "Part 1 · Business quality", "title": "", "scorecard": [], "takeaway": "", "draft": True})
-    S.append({"id": "thesis", "part": "thesis", "layout": "thesis", "sections": ["5.1"], "kicker": "Thesis",
-              "title": "", "paragraphs": [], "watchlist": [], "takeaway": "", "draft": True})
+        if prt == "part7":
+            kp = [{"label": "Probability-weighted value", "value": "{{m:dcf_weighted_per_share|ps}}", "sub": "{{m:dcf_weighted_upside|pct+}} vs price"},
+                  {"label": "Bear case", "value": "{{m:dcf_bear_per_share|ps}}", "sub": "{{m:dcf_bear_upside|pct+}}, the margin of safety test"},
+                  {"label": "Time horizon", "value": "", "sub": ""}]
+            if rating:
+                kp = [{"label": "Rating", "value": "", "sub": ""}, {"label": "12-month price target", "value": "", "sub": ""}] + kp
+            S.append({"id": "conclusion", "part": "part7", "layout": "kpis-chart", "sections": ["7.1"], "kicker": "Part 7 · Conclusion",
+                      "title": "", "kpis": kp, "bullets": [], "charts": [{"kind": "football-field", "title": "Value per share by method"}],
+                      "takeaway": "", "draft": True})
+            S.append({"id": "catalysts", "part": "part7", "layout": "table", "sections": ["7.2"], "kicker": "Part 7 · What to watch",
+                      "title": "", "table": {"columns": ["Catalyst or KPI", "When", "Confirms the view if", "Rejects it if"], "rows": []},
+                      "takeaway": "", "draft": True})
+            S.append({"id": "thesis", "part": "part7", "layout": "thesis", "sections": ["7.3"], "kicker": "Part 7 · Thesis",
+                      "title": "", "paragraphs": [], "watchlist": [], "takeaway": "", "draft": True})
     S.append({"id": "financials", "part": "appendix", "layout": "table", "kicker": "Appendix · Financial summary",
               "title": "Five years of the numbers behind this teardown", "table": {"from": "financials"}})
     S.append({"id": "sources", "part": "appendix", "layout": "sources", "kicker": "Appendix", "title": "Sources"})
